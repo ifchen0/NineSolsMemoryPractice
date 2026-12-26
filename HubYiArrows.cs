@@ -41,6 +41,9 @@ namespace NineSolsMemoryPractice
         /// </summary>
         private bool shotParriable;
 
+        /// <summary>The same for the exploding arrow, whose blast stays where it ends.</summary>
+        private bool shotExploding;
+
         /// <summary>From the shot's start to the arrow leaving the bow.</summary>
         private const float ArrowLeavesAt = 0.3f;
 
@@ -48,6 +51,7 @@ namespace NineSolsMemoryPractice
         private void NoteBow()
         {
             shotParriable = ArrowParriable;
+            shotExploding = !shotParriable && !PiercingInHand;
             if (threat == null || threat.Move != PMove.Arrow)
             {
                 return;

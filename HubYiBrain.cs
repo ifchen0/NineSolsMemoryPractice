@@ -173,6 +173,8 @@ namespace NineSolsMemoryPractice
                 if (r == Read.Arrow)
                 {
                     lastPlayerArrowAt = Time.time;
+                    // Before the stance answers it: what is known of the bow was the last shot's
+                    NoteBow();
                 }
                 // In the stance: 穿雲箭 is let go for from any distance; the exploding arrow, or 穿雲箭 the window
                 // cannot meet, is rolled from (answered here, not again once seen); 追蹤箭 from afar drops the
@@ -843,6 +845,10 @@ namespace NineSolsMemoryPractice
                 if (arrowThrough || s == Read.AirPalm || s == Read.GroundPalm)
                 {
                     Think($"no air roll left from the {s}");
+                    if (plan != null && WallBlast(dx))
+                    {
+                        plan.Steer = Steer.Toward;
+                    }
                     return;
                 }
                 r = Mathf.Max(r, rollRate);
@@ -854,8 +860,9 @@ namespace NineSolsMemoryPractice
             acted = true;
             if (r < rollRate)
             {
-                Think($"air roll away from the {s}");
-                puppet.Facing = dx > 0f ? -1 : 1;
+                bool past = s == Read.Arrow && WallBlast(dx, AirRollReach);
+                Think(past ? $"air roll past the {s}, the wall behind" : $"air roll away from the {s}");
+                puppet.Facing = dx > 0f == past ? 1 : -1;
                 StartSegment("AirDash");
             }
             else if (r < 0.85f)

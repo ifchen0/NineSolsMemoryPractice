@@ -41,6 +41,12 @@ namespace NineSolsMemoryPractice
             yield return new Case { Id = "D-12", Gap = 300f, Weapon = Bow.Exploding, Setup = InBlast, Input = HopInBlast, Watch = 2.5f, Check = r => Need((r.Has("MARK hop"), "no hop"), (r.Has("air roll left out of the blast") || r.Has("air roll right out of the blast"), "no air roll out of the blast"), (r.Count("HURT Explosion") <= 4, $"{r.Count("HURT Explosion")} blast hits")) };
             // In the blast with the roll on its cooldown: out with the palm
             yield return new Case { Id = "D-13", Gap = 300f, Weapon = Bow.Exploding, YiChi = 2, Setup = InBlastNoRoll, Watch = 2f, Check = r => Need((r.Has("out of the blast on"), "no palm out of the blast"), (r.Count("HURT Explosion") <= 3, $"{r.Count("HURT Explosion")} blast hits")) };
+            // The wall behind, where the arrow bursts: off it by the roll, or the air roll; with the roll on its cooldown
+            // there is no way out in time (0.28 s), only out as soon as it is ready; and straight up beside it all the same
+            yield return new Case { Id = "A-66", Gap = 300f, Weapon = Bow.Exploding, Setup = AtWall, Move = "Arrow", Watch = 2.5f, Check = r => Need((r.Has("roll through the Arrow"), "no roll at the player"), (r.YiClean, "Yi hurt")) };
+            yield return new Case { Id = "A-66-noroll", Gap = 300f, Weapon = Bow.Exploding, Setup = AtWall, Input = ArrowNoRoll, Watch = 2.5f, Check = r => Need((r.Has("jump the Arrow"), "no jump"), (r.Count("HURT Explosion") <= 4, $"{r.Count("HURT Explosion")} blast hits")) };
+            yield return new Case { Id = "A-66-air", Gap = 300f, Weapon = Bow.Exploding, Force = Guard.RollThrough, Setup = AtWall, Input = JumpThen("Arrow", 0.05f), Watch = 2.5f, Check = r => Need((r.Has("air roll past the Arrow"), "no air roll at the player"), (r.YiClean, "Yi hurt")) };
+            yield return new Case { Id = "A-66-none", Gap = 300f, Weapon = Bow.Exploding, Pick = "wallblast:none", Setup = AtWall, Input = JumpsAtWall, Watch = 2.5f, Check = r => Need((r.Has("jump the case"), "no jump"), (r.Has("HURT Explosion"), "the blast did not reach him")) };
             // An arrow no parry stops, in the air with no roll: the palm through it, not knocked out of
             yield return new Case { Id = "C-08", Gap = 250f, Weapon = Bow.Exploding, YiChi = 2, Input = NoRollThenArrow, Watch = 2f, Check = r => Need((r.Has("air palm through the Arrow"), "no air palm"), (!r.Between("air palm through", "no such event", "-> Hurt"), "knocked out of the palm")) };
             // No roll and no chi: nothing the player could not do
@@ -136,6 +142,30 @@ namespace NineSolsMemoryPractice
             Rec("MARK charge up");
             boss.ParryKeepingCharge(Read.Arrow, player.transform.position.x - boss.transform.position.x);
             boss.ToIdle(0.5f);
+        }
+
+        private static IEnumerator AtWall(HubYi boss, Player player, CaseRun run)
+        {
+            yield return WallBehindYi(boss, player, run);
+            player.transform.position = new Vector3(boss.transform.position.x - run.Gap, player.transform.position.y, player.transform.position.z);
+            yield return null;
+        }
+
+        private static IEnumerator ArrowNoRoll(HubYi boss, Player player, CaseRun run)
+        {
+            boss.yiRollReadyAt = Time.time + 0.7f;
+            yield return PlayerMoveMeter.Perform("Arrow");
+        }
+
+        /// <summary>Yi jumps straight up as the shot starts, as he did out of the counter stance.</summary>
+        private static IEnumerator JumpsAtWall(HubYi boss, Player player, CaseRun run)
+        {
+            boss.StartCoroutine(PlayerMoveMeter.Perform("Arrow"));
+            for (float t0 = Time.time; player.CurrentStateType != PlayerStateType.ShootArrow && Time.time - t0 < 1f; )
+            {
+                yield return null;
+            }
+            boss.DoGuard(Guard.Jump, player.transform.position.x - boss.transform.position.x, "case");
         }
 
         private static IEnumerator NoRollThenArrow(HubYi boss, Player player, CaseRun run)

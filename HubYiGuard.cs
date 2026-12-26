@@ -245,6 +245,12 @@ namespace NineSolsMemoryPractice
                     table = new[] { (Guard.Jump, 1f) };
                 }
             }
+            // Off the wall the exploding arrow bursts on: not back to it, nor up beside it while there is a roll
+            if (Array.Exists(table, e => e.g == Guard.RollThrough))
+            {
+                bool beside = WallBlast(dx), near = beside || WallBlast(dx, RollLength);
+                table = Array.FindAll(table, e => !(near && e.g == Guard.RollBack) && !(beside && e.g == Guard.Jump));
+            }
             float total = 0f;
             foreach (var e in table)
             {
@@ -337,7 +343,7 @@ namespace NineSolsMemoryPractice
                 return true;
             }
             // A homing arrow follows a roll back (test I-05: hit as the roll ended)
-            if (!(s == Read.Arrow && shotParriable) && RollCooled && Retreats(0.2f) && GuardHit(Guard.RollBack, th, dx) < 0f)
+            if (!(s == Read.Arrow && shotParriable) && RollCooled && !WallBlast(dx, RollLength) && Retreats(0.2f) && GuardHit(Guard.RollBack, th, dx) < 0f)
             {
                 BackOff(dx, $"the {s}", s == Read.Swing || s == Read.AirSwing || s == Read.Other || s == Read.GroundPalm || s == Read.AirPalm);
                 return true;
@@ -405,7 +411,12 @@ namespace NineSolsMemoryPractice
                     // Up over the move, then the air slashes at the player once in reach on the way down
                     Think($"jump the {what}");
                     Face(dx);
-                    StartAir(GuardJumpPlan());
+                    var up = GuardJumpPlan();
+                    if (WallBlast(dx))
+                    {
+                        up.Steer = Steer.Toward;
+                    }
+                    StartAir(up);
                     break;
             }
         }

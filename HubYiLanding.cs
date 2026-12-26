@@ -157,7 +157,7 @@ namespace NineSolsMemoryPractice
             float dist = Mathf.Abs(dx);
             int toward = dx > 0f ? 1 : -1;
             // Away from a charge only where that gets him out of its reach
-            bool away = !WallWithin(-toward, 80f) && !RetreatedRecently && (risk != LandRisk.Charge || dist + AirRollReach >= ChargeSafe);
+            bool away = !WallWithin(-toward, 80f) && !WallBlast(dx, AirRollReach) && !RetreatedRecently && (risk != LandRisk.Charge || dist + AirRollReach >= ChargeSafe);
             bool past = dist <= BehindRollMax;
             float now = Time.time;
             bool RollSafe(int dir) => th == null || FirstHit(th, t => new Vector2(ClampToArena(x + dir * AirRollReach * Mathf.Clamp01((t - now) / RollInvTo)), groundY), now + RollInvFrom, now + RollInvTo, -1f, -1f, true, GuardMargin) < 0f;

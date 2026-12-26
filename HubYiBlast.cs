@@ -35,6 +35,20 @@ namespace NineSolsMemoryPractice
         /// <summary>Past the blast's edge: half the hurtbox, and a little more.</summary>
         private const float BlastClear = 10f;
 
+        /// <summary>A blast on the wall reaches a body this far from it: 90 around, and half the hurtbox.</summary>
+        private const float WallBlastReach = 100f;
+
+        /// <summary>
+        /// An exploding arrow on its way that goes on past him to a wall close behind, where its blast reaches him; the
+        /// prediction has only the arrow (test I-04@450: jumped clear of it and hit by the blast, 9 of 9).
+        /// </summary>
+        /// <param name="carried">How far the move asked about takes him towards that wall.</param>
+        private bool WallBlast(float dx, float carried = 0f)
+        {
+            var th = guardOff || !shotExploding || testPick == "wallblast:none" ? null : ThreatNow();
+            return th != null && th.Move == PMove.Arrow && WallWithin(dx > 0f ? -1 : 1, WallBlastReach + carried);
+        }
+
         private struct BlastZone
         {
             internal float Left, Right, LastHit;
@@ -158,7 +172,7 @@ namespace NineSolsMemoryPractice
             {
                 return false;
             }
-            bool goThrough = through < 0f || (back >= 0f && through >= back);
+            bool goThrough = WallBlast(dx, RollLength) || through < 0f || (back >= 0f && through >= back);
             Think($"roll {(goThrough ? "through" : "back from")} the {th.Move} {(lie == Lie.Up ? "getting up" : "lying down")} at {Mathf.Abs(dx):F0}, hit in {stay - Time.time:F2}{((goThrough ? through : back) < 0f ? "" : ", not clear")}");
             lie = Lie.None;
             // Answered here: the read of it, kept while he was down, would have him roll again once up, with the
