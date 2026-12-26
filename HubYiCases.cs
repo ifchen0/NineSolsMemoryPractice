@@ -203,9 +203,9 @@ namespace NineSolsMemoryPractice
             yield return new Case { Id = "A-31", Gap = 300f, Weapon = Bow.Exploding, Move = "Arrow", Force = Guard.RollThrough, Watch = 2.5f, Check = r => Need((r.Has("think: roll through"), "no roll through"), (r.YiClean, "Yi hurt")) };
 
             // ---- B. Detonation (never rolled from: broken, or taken) ----
-            yield return new Case { Id = "B-01", Gap = 50f, Endure = false, Setup = TalismanStuck, Input = Detonate, Check = r => Need((r.Has("think: break the detonation"), "no break"), (!r.Has("HURT FooExplode"), "blasted")) };
-            yield return new Case { Id = "B-02", Gap = 120f, Endure = false, Setup = TalismanStuck, Input = Detonate, Check = r => Need((r.Has("think: break the detonation"), "no break"), (!r.Has("HURT FooExplode"), "blasted")) };
-            yield return new Case { Id = "B-03", Gap = 50f, Endure = true, Setup = TalismanStuck, Input = Detonate, Check = r => Need((r.Has("cannot be broken"), "tried to break it"), (!r.Between("detonation", "HURT FooExplode", "think: roll"), "rolled"), (r.Has("HURT FooExplode"), "not blasted")) };
+            yield return new Case { Id = "B-01", Gap = 50f, Endure = false, Pick = "notrade", Setup = TalismanStuck, Input = Detonate, Check = r => Need((r.Has("think: break the detonation"), "no break"), (!r.Has("HURT FooExplode"), "blasted")) };
+            yield return new Case { Id = "B-02", Gap = 120f, Endure = false, Pick = "notrade", Setup = TalismanStuck, Input = Detonate, Check = r => Need((r.Has("think: break the detonation"), "no break"), (!r.Has("HURT FooExplode"), "blasted")) };
+            yield return new Case { Id = "B-03", Gap = 50f, Endure = true, Pick = "notrade", Setup = TalismanStuck, Input = Detonate, Check = r => Need((r.Has("cannot be broken"), "tried to break it"), (!r.Between("detonation", "HURT FooExplode", "think: roll"), "rolled"), (r.Has("HURT FooExplode"), "not blasted")) };
             yield return new Case { Id = "B-04", Gap = 250f, Endure = false, Setup = TalismanStuck, Input = Detonate, Check = r => Need((r.Has("cannot be broken"), "tried to break it"), (!r.Between("detonation", "HURT FooExplode", "think: roll"), "rolled"), (r.Has("HURT FooExplode"), "not blasted")) };
 
             // ---- D. Hurt: the bounce of an accurately parried swing, the palm feared ----

@@ -70,6 +70,7 @@ namespace NineSolsMemoryPractice
             playerFoo.events.depositEvent.AddListener(d =>
             {
                 Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} player talisman stuck");
+                tradeAsked = false;
                 TakeHit(new EffectHitData(Player.i.fooEffectDealer, er), true);
             });
             playerFoo.events.explodeEvent.AddListener(d =>
@@ -148,18 +149,35 @@ namespace NineSolsMemoryPractice
         /// <summary>How often Yi stays and swings with a talisman just stuck on him, instead of getting away.</summary>
         private const float TradeBlastRate = 0.6f;
 
+        /// <summary>From further the combo would not get to the player in time.</summary>
+        private const float TradeBlastRange = 110f;
+
+        /// <summary>The choice was made for the talisman on him: once each (the game uses one talisman object again).</summary>
+        private bool tradeAsked;
+
         /// <summary>
         /// Out of the hurt of the palm that stuck: the blast comes whatever he does, about 0.9 s later, and the
         /// player stands there charging it. The combo takes that time (without 無懼玉 it even cancels the blast);
-        /// always rolling away gave the player the full charge for free (play 2026-12-25: 10 of 11).
+        /// always rolling away gave the player the full charge for free (play 2026-12-25: 10 of 11). Asked as he comes
+        /// free of the hurt, whether or not the palm was read: only the read asked before, and coming too late it had him
+        /// dodge the palm that was on him already (bot fights 2026-12-26: stayed 11 of 39).
         /// </summary>
-        private bool TradesForBlast(Read s, float dx)
+        private bool TradesForBlast(float dx)
         {
             float dist = Mathf.Abs(dx);
-            if (!TalismanOnMe || (s != Read.GroundPalm && s != Read.AirPalm) || dist > ComboRange + 10f || testGuard.HasValue
-                || (testPick != "trade" && YiRandom.Value >= TradeBlastRate))
+            if (!TalismanOnMe || tradeAsked || Airborne || dist > TradeBlastRange || testGuard.HasValue)
             {
                 return false;
+            }
+            tradeAsked = true;
+            if (testPick == "notrade" || (testPick != "trade" && YiRandom.Value >= TradeBlastRate))
+            {
+                return false;
+            }
+            // The palm is answered with this
+            if (seen == Read.GroundPalm || seen == Read.AirPalm)
+            {
+                seen = Read.None;
             }
             Think($"stays with the talisman on and swings at {dist:F0}");
             Face(dx);

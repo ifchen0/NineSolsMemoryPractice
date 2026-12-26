@@ -45,6 +45,18 @@ namespace NineSolsMemoryPractice
             yield return new Case { Id = "I-15", Gap = 250f, Weapon = Bow.Piercing, Free = true, Pick = "stance", Setup = ChargeAfterShot, Watch = 0.6f, Check = r => Need((!r.Has("counter stance for the arrow"), "a stance with the charge glowing")) };
             // The palm's talisman on him: the player charging it is swung at
             yield return new Case { Id = "D-14", Gap = 60f, PlayerChi = true, Endure = true, Pick = "trade", Input = PalmInHurt, Watch = 2f, Check = r => Need((r.Stuck, "no talisman"), (r.Has("stays with the talisman"), "did not stay"), (r.PlayerHit, "player not hit"), (r.Count("LANDED 55") <= 1, "the third swing landed twice")) };
+            // The same with the palm not read by the time he is free, and rolled away from (the control)
+            yield return new Case { Id = "D-27", Gap = 60f, PlayerChi = true, Endure = true, Pick = "trade", Input = PalmUnread, Watch = 2f, Check = r => Need((r.Stuck, "no talisman"), (r.Has("stays with the talisman"), "did not stay"), (!r.Has("guard vs GroundPalm"), "dodged the palm on him already"), (r.PlayerHit, "player not hit")) };
+            yield return new Case { Id = "D-27-leave", Gap = 60f, PlayerChi = true, Endure = true, Pick = "notrade", Input = PalmUnread, Watch = 2f, Check = r => Need((r.Stuck, "no talisman"), (!r.Has("stays with the talisman"), "stayed")) };
+            // A charge let go as soon as it is full, from where his own reaches too: not started any more, unless his is
+            // nearly full; and started all the same (the control)
+            yield return new Case { Id = "A-58", Gap = 160f, PlayerChi = true, NoPursue = true, Pick = "outrange:timed", Input = ChargesUp, Watch = 2f, Check = r => Need((r.Has("MARK slash"), "no slash"), (r.Has("no time to outrange"), "the time not looked at"), (!r.Has("think: outrange"), "charged up all the same"), (r.YiClean, "Yi hurt")) };
+            yield return new Case { Id = "A-58-ready", Gap = 160f, PlayerChi = true, NoPursue = true, Pick = "outrange:timed", Setup = NearlyFullHold, Input = ChargesUp, Watch = 2f, Check = r => Need((r.PlayerHit, "player not hit"), (r.Has("lets the held charge go"), "his charge not let go"), (r.YiClean || r.Before("LANDED", "HURT"), "hit first")) };
+            yield return new Case { Id = "A-58-none", Gap = 160f, PlayerChi = true, NoPursue = true, Pick = "outrange", Input = ChargesUp, Watch = 2f, Check = r => Need((r.Has("MARK slash"), "no slash"), (r.Has("think: outrange the charge"), "did not charge up"), (!r.YiClean, "the slash did not land")) };
+            // His own charge begun before the player's glow shows: too late, and early enough; and charged on (the control)
+            yield return new Case { Id = "A-59", Gap = 160f, PlayerChi = true, NoPursue = true, Ease = true, Pick = "chargerace", Input = RacesCharge(0.2f), Watch = 2.4f, Check = r => Need((r.Has("MARK slash"), "no slash"), (r.Has(": out of it"), "charged on"), (r.YiClean, "Yi hurt")) };
+            yield return new Case { Id = "A-59-first", Gap = 160f, PlayerChi = true, NoPursue = true, Ease = true, Pick = "chargerace", Input = RacesCharge(-0.4f), Watch = 2.4f, Check = r => Need((r.Has(": goes first"), "did not go first"), (r.PlayerHit, "player not hit"), (r.YiClean || r.Before("LANDED", "HURT"), "hit first")) };
+            yield return new Case { Id = "A-59-none", Gap = 160f, PlayerChi = true, NoPursue = true, Ease = true, Pick = "nobreak", Input = RacesCharge(0.2f), Watch = 2.4f, Check = r => Need((r.Has("MARK slash"), "no slash"), (!r.YiClean, "the slash did not land")) };
             // A jump in with the chi for the palm, and the air palm out of it
             yield return new Case { Id = "A-40", Gap = 150f, PlayerChi = true, Pick = "jumppalm", Move = "FwdFooAir", Check = r => Need((r.Has("the jump in"), "jump in not read"), (!r.Has("parry the jump in"), "parried a jump that may palm"), (!r.Stuck, "talisman stuck")) };
             // A charge held within a run of the slash's reach: got away from, then the drink
@@ -155,6 +167,53 @@ namespace NineSolsMemoryPractice
             Rec($"NOTE player health {player.health.currentValue:F0} most internal {most:F0}, Yi lost {yi0 - boss.hp:F0}");
             // The move played to its end (2.5 s): its end lets go of the button the next case holds
             yield return new WaitForSeconds(1f);
+        }
+
+        /// <summary>As PalmInHurt, the read of the palm lost: he comes free without having decided on it.</summary>
+        private static IEnumerator PalmUnread(HubYi boss, Player player, CaseRun run)
+        {
+            boss.KnockBack(40f, 0f, "HurtOnGroundKnockBack");
+            boss.StartCoroutine(PlayerMoveMeter.Perform("FooHold"));
+            for (float t0 = Time.time; Time.time - t0 < 2.6f;)
+            {
+                if (boss.mode == Mode.Hurt)
+                {
+                    boss.seen = Read.None;
+                }
+                yield return null;
+            }
+        }
+
+        /// <summary>Both charge up, Yi this long after the player (before, when negative); the slash goes as soon as it is full.</summary>
+        private static Func<HubYi, Player, CaseRun, IEnumerator> RacesCharge(float after)
+        {
+            return (boss, player, run) => RacesChargeRun(boss, player, run, after);
+        }
+
+        private static IEnumerator RacesChargeRun(HubYi boss, Player player, CaseRun run, float after)
+        {
+            if (after < 0f)
+            {
+                boss.Face(player.transform.position.x - boss.transform.position.x);
+                boss.StartCharge(false);
+                yield return new WaitForSeconds(-after);
+                yield return ChargesUp(boss, player, run);
+                yield break;
+            }
+            boss.StartCoroutine(ChargesUp(boss, player, run));
+            yield return new WaitForSeconds(after);
+            boss.Face(player.transform.position.x - boss.transform.position.x);
+            boss.StartCharge(false);
+            yield return new WaitForSeconds(2.2f);
+        }
+
+        /// <summary>Yi's own charge held, half a second short of full.</summary>
+        private static IEnumerator NearlyFullHold(HubYi boss, Player player, CaseRun run)
+        {
+            boss.holdT = ChargedAt - 0.5f;
+            boss.holdFx = -1;
+            boss.HoldFx();
+            yield return null;
         }
 
         /// <summary>Marks a drink begun with the charge glowing within a run of the slash's reach.</summary>

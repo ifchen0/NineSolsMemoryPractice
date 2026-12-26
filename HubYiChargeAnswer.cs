@@ -7,8 +7,8 @@ namespace NineSolsMemoryPractice
 {
     /// <summary>
     /// Yi's answers to a player standing in a charge, by distance: close in, one of his moves breaks it (the
-    /// swings, the kick, the palm); just out of its reach, his own charged attack outranges
-    /// it (the big sword's 184 against the player's 128); further out, the sword wave from where he stands.
+    /// swings, the kick, the palm); from 150 his own charged attack, when it is let go
+    /// first (the player's slash reaches about as far, 182 against 184); further out, the sword wave from where he stands.
     /// Each move that costs chi is only picked with the chi for it.
     /// </summary>
     internal partial class HubYi
@@ -27,7 +27,10 @@ namespace NineSolsMemoryPractice
 
         private const float WaveWalkTo = 185f;
 
-        /// <summary>The charged attack only outranges a charge from past the player's charged reach (128) and the break band.</summary>
+        /// <summary>
+        /// The charged attack answers a charge from past the break band. This is not out of the slash's reach (182 with
+        /// the big sword, 162 without), so his has to be out first.
+        /// </summary>
         private const float OutrangeFrom = 150f;
 
         /// <summary>Where Yi stops when he walks in on a held charge, inside the break band.</summary>
@@ -369,10 +372,28 @@ namespace NineSolsMemoryPractice
             return picks[YiRandom.Range(0, picks.Count)];
         }
 
-        /// <summary>Just out of the charge's reach: the charged attack, plain or with the big sword, when it gets there.</summary>
+        /// <summary>Seconds until his own charged attack can go: what is left of a held charge, or a whole one (StartCharge).</summary>
+        private float OwnChargeLeft => Holding ? Mathf.Max(0f, ChargedAt - holdT) + 0.1f : ChargedAt + 0.4f;
+
+        /// <summary>
+        /// From past the break band: the charged attack, plain or with the big sword, when it gets there and goes before
+        /// the player's can; else out of the slash's reach. Begun from nothing at a glowing charge it was too late every
+        /// time (bot fights 2026-12-26: hit 5 of 5, still charging).
+        /// </summary>
         private bool OutrangeCharge(float dist, float dx)
         {
-            if (dist < OutrangeFrom || Airborne || (!forceJades && (testPick != null ? !testPick.StartsWith("outrange") : YiRandom.Value >= OutrangeRate)) || !ChargeFits(dist))
+            if (dist < OutrangeFrom || Airborne || (!forceJades && (testPick != null ? !testPick.StartsWith("outrange") : YiRandom.Value >= OutrangeRate)))
+            {
+                return false;
+            }
+            // Tests of the attack itself ("outrange", "outrange-space") and the jades' take it whatever the time
+            bool timed = !forceJades && (testPick == null || testPick == "outrange:timed");
+            if (timed && OwnChargeLeft > ChargeFullIn(Player.i))
+            {
+                Think($"no time to outrange the charge from {dist:F0}: his in {OwnChargeLeft:F2}s, the player's in {ChargeFullIn(Player.i):F2}s");
+                return ClearsCharge(dist, dx, ChargeSafe);
+            }
+            if (!ChargeFits(dist))
             {
                 return false;
             }
@@ -380,6 +401,39 @@ namespace NineSolsMemoryPractice
             Face(dx);
             StartCharge(false);
             return true;
+        }
+
+        /// <summary>
+        /// Charging up already when the player's glow is seen: let go as soon as it is full when that is still first,
+        /// else out of the slash's reach. He charged on into it before (bot fights 2026-12-26: hit 4 of 4).
+        /// </summary>
+        private bool ChargesTooLate(float dx)
+        {
+            var p = Player.i;
+            float dist = Mathf.Abs(dx);
+            if (mode != Mode.ChargeUp || chargeAir || chargeStage >= 3 || Airborne || p == null || dist >= ChargeSafe || !ChargeShows(p)
+                || (testPick != null && testPick != "chargerace"))
+            {
+                return false;
+            }
+            if (testPick == null && EaseSkips(EaseSkipGuard, "charges on at the ChargeHold"))
+            {
+                return true;
+            }
+            float mine = ChargedAt - modeTime + 0.05f, theirs = ChargeFullIn(p);
+            if (mine <= theirs)
+            {
+                chargeRelease = Mathf.Min(chargeRelease, ChargedAt);
+                Think($"charge race at {dist:F0}: his in {mine:F2}s, the player's in {theirs:F2}s: goes first");
+                return true;
+            }
+            if (WallWithin(dx > 0f ? -1 : 1, 80f))
+            {
+                return false;
+            }
+            Think($"charge race at {dist:F0}: his in {mine:F2}s, the player's in {theirs:F2}s: out of it");
+            ChargeFx(false, false);
+            return ClearsCharge(dist, dx, ChargeSafe);
         }
 
         /// <summary>Far from a held charge, with two chi: the sword wave, walking in first when the blade would fall short.</summary>

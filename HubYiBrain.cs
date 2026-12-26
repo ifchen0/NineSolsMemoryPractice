@@ -376,6 +376,10 @@ namespace NineSolsMemoryPractice
             {
                 return true;
             }
+            if (s == Read.ChargeHold && ChargesTooLate(dx))
+            {
+                return true;
+            }
             if (free)
             {
                 if (EaseSkips(EaseSkipGuard, $"lets the {s} come"))
@@ -424,7 +428,7 @@ namespace NineSolsMemoryPractice
                     AnswerDetonate(dx);
                     return true;
                 }
-                if (TradesForBlast(s, dx))
+                if ((s == Read.GroundPalm || s == Read.AirPalm) && TradesForBlast(dx))
                 {
                     return true;
                 }

@@ -2117,6 +2117,9 @@ namespace NineSolsMemoryPractice
                                 Face(dx);
                                 Combo(YiRandom.Value);
                             }
+                            else if (TradesForBlast(dx))
+                            {
+                            }
                             else if (parriedRecoil && LeavesBlockedCharge(dx, "out of the parried swing"))
                             {
                             }
