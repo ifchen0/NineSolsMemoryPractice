@@ -41,6 +41,14 @@ Yi boss
 - Some jades show on it as they do on the player: the big sword's explosions, the chi blade, the shield and internal injury.
 - It can be turned off with `YiBoss.Enabled` in the config file.
 
+How Yi's fighting was tuned
+- After his first release, over 40 more hours went into tuning and improving him, automated testing included. That is a large part of this mod's development time.
+- His moves are based on the player character's real ones: they were recorded in the game, measured for timing, distance and reach, and then given to him.
+- He usually reacts about 0.15 to 0.25 seconds after he sees what you do. Anything faster he has to anticipate.
+- The tuning came from repeated fights: play, read the log to see why he was hit and which of his habits could be exploited, fix them, and play again.
+- An automated player also fights him to find situations a person would rarely run into, and more than 100 scripted situations check that a change has not broken his other answers.
+- He often has several answers to the same situation, so no single fixed routine should beat him every time.
+
 Yi's state
 - Every run starts from the game's built-in Battle Memories data, and nothing is saved, so no area is left changed by an earlier run.
 - Your jades, talisman style and arrows are kept between runs.
@@ -110,6 +118,14 @@ All rights reserved. You may download and use this mod for personal play. Re-upl
 - 雙方都遵守遊戲規則：貼符和前兩種箭無法格擋；符咒引爆無法用翻滾躲開，只能打斷對方的引爆動作；被符咒引爆或穿雲箭打中會倒地。
 - 部分玉石效果會像在玩家身上一樣顯示在對手身上：爆劍的爆炸、劍氣、護盾和內傷。
 - 可在設定檔用 `YiBoss.Enabled` 關閉。
+
+羿的打法是怎麼調出來的
+- 羿第一次發布之後，又花了 40 小時以上調整和改進，包含自動測試的時間。這是這個 mod 開發時間的很大一部分。
+- 招式以玩家角色在遊戲中的實際動作為準：錄下動作，量出每一招的時間、距離和攻擊範圍，再讓羿照著做。
+- 羿看到玩家的動作後，大多要隔約 0.15 至 0.25 秒才會反應，更快的攻擊只能靠預判。
+- 調整靠的是反覆對戰：實際打過後從紀錄找出羿為什麼被打中、哪些習慣會被玩家抓來利用，修正後再打。
+- 另外用自動操作的玩家和羿對打，找出人不容易試到的狀況；還有 100 多個固定情境，用來檢查修改有沒有弄壞原本的應對。
+- 同一種情況常有幾種應對，避免只靠一套固定打法就能贏。
 
 羿的狀態
 - 每次都從遊戲內建的交戰回憶資料開始，也不會存檔，所以不會留下前一次遊玩造成的變化。
