@@ -18,6 +18,7 @@ namespace NineSolsMemoryPractice
     /// - random: every legal action alike, to find what Yi has no answer for.
     /// - tank: as skilled, with Yi's health kept high (he trades hits on 無懼玉 there).
     /// - kite: as skilled, keeping away from Yi (the charge and the arrow from range), for the sniping.
+    /// - duel: reacts to what Yi does and fights to the end, "duels=N" bouts, nobody topped up (see Duel).
     /// "piercing" in the test items puts 穿雲箭 in hand for the run.
     /// Logs "[Bot] act" per action and "[Bot] STUCK" when Yi stays in one mode too long; health is topped up on
     /// both sides so the play goes on (Yi kept at full strength, never killed).
@@ -66,6 +67,12 @@ namespace NineSolsMemoryPractice
             {
                 foreach (var style in styles)
                 {
+                    if (style == "duel")
+                    {
+                        // Spawns its own Yi each bout: the test's one is gone after it, so it comes last
+                        yield return DuelBouts(player, items);
+                        yield break;
+                    }
                     if (Current != boss)
                     {
                         yield break;
@@ -595,6 +602,424 @@ namespace NineSolsMemoryPractice
             {
                 yield return null;
             }
+        }
+
+        // ---- Style "duel": a bot that reacts, fought to the end ----
+
+        /// <summary>What the duel bot sees Yi do: only what shows on the screen, never his plans.</summary>
+        private enum Cue { None, Swing1, Swing2, Swing3, DashSlash, Glow, FullGlow, Charged, Palm, Talisman, AirHit, Guard, Drink, Hurt, Down }
+
+        // A person's reaction, from the move's start to the press
+        private const float DuelReactMin = 0.18f, DuelReactMax = 0.3f;
+        // How long before the hit a foreseen parry is pressed: past AccurateWindow it is only a block
+        private const float DuelLeadMin = 0f, DuelLeadMax = 0.2f;
+        // A bout with no winner by then is a draw
+        private const float DuelMax = 180f;
+
+        private static bool duelOn;
+        private static bool duelLost;
+
+        /// <summary>The hit that would kill the player ends the bout instead, so no death or respawn is played.</summary>
+        [HarmonyLib.HarmonyPatch(typeof(PlayerHealth), nameof(PlayerHealth.ReceiveDamage))]
+        [HarmonyLib.HarmonyPriority(HarmonyLib.Priority.First)]
+        private static class DuelDamagePatch
+        {
+            private static bool Prefix(PlayerHealth __instance, DamageDealer damageDealer, ref bool __result)
+            {
+                var player = Player.i;
+                if (!duelOn || damageDealer == null || player == null || __instance.IsInvincible)
+                {
+                    return true;
+                }
+                if (duelLost)
+                {
+                    __result = false;
+                    return false;
+                }
+                // As ReceiveDamage works it out
+                if (player.CurrentStateType == PlayerStateType.FooExplode && player.mainAbilities.EndureFooExplodeJade.IsActivated)
+                {
+                    return true;
+                }
+                float dmg = ScriptableObjectSingleton<GameConfig>.Instance.PlayerDefenseDamageGlobalRatio(damageDealer.DamageAmount);
+                float left = __instance.currentValue;
+                if (player.mainAbilities.EndureDamageJade.IsActivated)
+                {
+                    // Part of it comes off first as internal injury, which leaves at least 1
+                    float asInternal = dmg * __instance.HurtAndInternalInjuryRatio.Value;
+                    left = Mathf.Max(1f, left - asInternal);
+                    dmg -= asInternal;
+                }
+                if (dmg < left)
+                {
+                    return true;
+                }
+                duelLost = true;
+                __result = false;
+                return false;
+            }
+        }
+
+        private Cue CueNow()
+        {
+            switch (mode)
+            {
+                case Mode.Attack:
+                    return playing == "Attack1" ? Cue.Swing1 : playing == "Attack2" ? Cue.Swing2 : playing == "AttackCharged" ? Cue.Charged : Cue.Swing3;
+                case Mode.Move:
+                    return moveHash == AirChargeHash ? Cue.Charged : move == "DashAttack" ? Cue.DashSlash : Cue.None;
+                case Mode.Air:
+                    return moveHash == AirChargeHash ? Cue.Charged : airAction == KickClip || (airAction != null && airAction.StartsWith("AirAttack")) ? Cue.AirHit : Cue.None;
+                case Mode.ChargeUp:
+                    return chargeStage >= 3 ? Cue.FullGlow : chargeStage == 2 ? Cue.Glow : Cue.None;
+                case Mode.Foo:
+                    return fooPhase == FooPhase.Dash ? Cue.Palm : fooPhase == FooPhase.Charge || fooPhase == FooPhase.Release ? Cue.Talisman : Cue.None;
+                case Mode.Parry:
+                case Mode.Counter:
+                    return Cue.Guard;
+                case Mode.Heal:
+                case Mode.Shield:
+                    return Cue.Drink;
+                case Mode.Hurt:
+                    // The slide after his own parry is no opening
+                    return lie == Lie.Down ? Cue.Down : hurtAnim.StartsWith("ParryDeflect") ? Cue.None : Cue.Hurt;
+            }
+            return Cue.None;
+        }
+
+        /// <summary>"duel": bouts to the end ("duels=N", 5 by default), nobody healed but by their own potions.</summary>
+        private static IEnumerator DuelBouts(Player player, List<string> items)
+        {
+            int bouts = 5;
+            var many = items.FirstOrDefault(x => x.StartsWith("duels="));
+            if (many != null && int.TryParse(many.Substring(6), out int n))
+            {
+                bouts = n;
+            }
+            var home = player.transform.position;
+            bool oldShots = TestShots, oldNoShield = NoShield, oldEase = testEase;
+            var results = new List<string>();
+            int wins = 0, losses = 0;
+            // As in a real fight: his ease by health, his shield, no hit skipped by the tests
+            TestShots = false;
+            NoShield = false;
+            testEase = true;
+            try
+            {
+                for (int i = 1; i <= bouts; i++)
+                {
+                    ReleaseAll();
+                    float w0 = Time.time;
+                    while ((player.CurrentStateType != PlayerStateType.Normal || !player.IsOnGround) && Time.time - w0 < 4f)
+                    {
+                        yield return null;
+                    }
+                    player.transform.position = home;
+                    player.health.GainFull();
+                    player.potion.GainFull();
+                    duelLost = false;
+                    standStill = false;
+                    // A new Yi each bout: health, potions and revive as at the start of a fight
+                    var boss = Spawn(home + new Vector3(250f, 0f, 0f));
+                    if (boss == null)
+                    {
+                        yield break;
+                    }
+                    yield return null;
+                    duelOn = true;
+                    var st = new DuelStats();
+                    Plugin.Log.LogInfo($"[Duel] ===== bout {i}/{bouts} player hp={player.health.currentValue:F0} potions={player.potion.DrinkTimesLeft} yi hp={boss.hp:F0}");
+                    yield return Duel(boss, player, st);
+                    // Gone without dying: the scene was loaded anew (the player died after all), no result
+                    string end = duelLost ? "YI WINS" : boss == null || Current != boss ? "GONE" : boss.mode == Mode.Dead ? "BOT WINS" : "DRAW";
+                    duelOn = false;
+                    ReleaseAll();
+                    wins += end == "BOT WINS" ? 1 : 0;
+                    losses += end == "YI WINS" ? 1 : 0;
+                    string line = $"bout {i}: {end} in {st.Time:F0}s, yi hp left {(boss != null ? Mathf.Max(0f, boss.hp) : 0f):F0}, player hp left {(duelLost ? 0f : player.health.currentValue):F0}, bot dealt {st.Dealt:F0} took {st.Taken:F0}, potions left {player.potion.DrinkTimesLeft}, acts {string.Join(" ", st.Acts.OrderByDescending(a => a.Value).Select(a => a.Key + "=" + a.Value))}";
+                    results.Add(line);
+                    Plugin.Log.LogInfo("[Duel] " + line);
+                    if (end == "GONE")
+                    {
+                        yield break;
+                    }
+                    if (end != "BOT WINS")
+                    {
+                        // Held still until the next one takes his place
+                        standStill = true;
+                        boss.ToIdle(999f);
+                    }
+                    player.health.GainFull();
+                    yield return new WaitForSeconds(2f);
+                }
+            }
+            finally
+            {
+                duelOn = false;
+                duelLost = false;
+                standStill = false;
+                TestShots = oldShots;
+                NoShield = oldNoShield;
+                testEase = oldEase;
+                Plugin.Log.LogInfo($"[Duel] ===== summary: bot {wins} wins, yi {losses} wins of {results.Count}");
+                foreach (var r in results)
+                {
+                    Plugin.Log.LogInfo("[Duel] " + r);
+                }
+            }
+        }
+
+        private sealed class DuelStats
+        {
+            internal float Time, Dealt, Taken;
+            internal readonly Dictionary<string, int> Acts = new Dictionary<string, int>();
+        }
+
+        /// <summary>
+        /// One bout. Yi's moves are seen a reaction time late and answered the way Yi answers the player's (Answer):
+        /// swings and dash slashes parried or rolled through, palms rolled from, openings chased, a glowing charge
+        /// broken or kept away from. A swing hits 0.10 s in, too fast to react to: the next one of the combo is
+        /// foreseen by its rhythm, the first only guessed at.
+        /// </summary>
+        private static IEnumerator Duel(HubYi boss, Player player, DuelStats stats)
+        {
+            var st = new BotState();
+            float t0 = Time.time, lastHp = player.health.currentValue, lastYi = boss.hp;
+            Cue now = Cue.None, known = Cue.None;
+            // What was seen and is not yet reacted to, oldest first
+            var pending = new Queue<(Cue cue, float from, float due)>();
+            string plan = null;
+            float planAt = 0f, nextAct = Time.time + 0.5f, nextGuess = 0f, holdFireUntil = 0f, moveUntil = 0f;
+            int moveDir = 0;
+
+            void Plan(string act, float at)
+            {
+                plan = act;
+                planAt = at;
+            }
+
+            while (boss != null && Current == boss && boss.mode != Mode.Dead && !duelLost && Time.time - t0 < DuelMax)
+            {
+                float hp = player.health.currentValue;
+                stats.Taken += Mathf.Max(0f, lastHp - hp);
+                stats.Dealt += Mathf.Max(0f, lastYi - boss.hp);
+                lastHp = hp;
+                lastYi = boss.hp;
+                stats.Time = Time.time - t0;
+                BotRead(boss, player, st);
+
+                var cue = boss.CueNow();
+                if (cue != now)
+                {
+                    now = cue;
+                    float due = Time.time + YiRandom.Range(DuelReactMin, DuelReactMax);
+                    pending.Enqueue((cue, Time.time, due));
+                }
+                while (pending.Count > 0 && Time.time >= pending.Peek().due)
+                {
+                    var (seenCue, from, _) = pending.Dequeue();
+                    known = seenCue;
+                    bool near = st.Dist < 130f;
+                    float lead = YiRandom.Range(DuelLeadMin, DuelLeadMax);
+                    float r = YiRandom.Value;
+                    switch (seenCue)
+                    {
+                        case Cue.Swing1:
+                            if (near && r < 0.85f)
+                            {
+                                Plan(r < 0.7f ? "parry" : "roll+", from + SwingFree + SwingOn - lead);
+                            }
+                            break;
+                        case Cue.Swing2:
+                            if (near && r < 0.85f)
+                            {
+                                Plan(r < 0.65f ? "parry" : "roll+", from + SwingFree + ThirdOn - lead);
+                            }
+                            break;
+                        case Cue.Swing3:
+                            // His long recovery: hit back once it is past
+                            if (near)
+                            {
+                                Plan("swing", Mathf.Max(Time.time, from + ThirdOff));
+                            }
+                            break;
+                        case Cue.DashSlash:
+                            Plan(r < 0.65f ? "parry" : "roll+", Mathf.Max(Time.time, from + DashAttackLead - lead));
+                            break;
+                        case Cue.AirHit:
+                            if (near)
+                            {
+                                Plan(r < 0.6f ? "parry" : "roll+", Time.time);
+                            }
+                            break;
+                        case Cue.Palm:
+                            if (near)
+                            {
+                                Plan(r < 0.5f ? "roll+" : "roll-", Time.time);
+                            }
+                            break;
+                        case Cue.Talisman:
+                            // Broken by a hit from close, else rolled from at a guess of its blast
+                            Plan(st.Dist < 70f ? "swing" : "roll-", Time.time + (st.Dist < 70f ? 0f : YiRandom.Range(0.05f, 0.6f)));
+                            break;
+                        case Cue.Glow:
+                            if (st.Dist < 120f && r < 0.6f)
+                            {
+                                Plan("swing", Time.time);
+                            }
+                            else if (st.Dist < ChargeReach)
+                            {
+                                moveDir = -st.Toward;
+                                moveUntil = Time.time + 0.6f;
+                            }
+                            break;
+                        case Cue.FullGlow:
+                            if (st.Dist < ChargeReach)
+                            {
+                                Plan(st.Dist < 90f ? "roll+" : "roll-", Time.time);
+                            }
+                            break;
+                        case Cue.Charged:
+                            if (st.Dist < ChargeReach)
+                            {
+                                Plan("roll+", Time.time);
+                            }
+                            break;
+                        case Cue.Guard:
+                            holdFireUntil = Time.time + 0.5f;
+                            break;
+                        case Cue.Hurt:
+                        case Cue.Drink:
+                            nextAct = Mathf.Min(nextAct, Time.time);
+                            break;
+                    }
+                }
+
+                bool free = player.CurrentStateType == PlayerStateType.Normal || player.CurrentStateType == PlayerStateType.Attack;
+                string act = null;
+                if (plan != null && Time.time >= planAt)
+                {
+                    // Pressed too late to matter (an action or a hurt was in the way): dropped
+                    act = Time.time - planAt < 0.2f ? plan : null;
+                    plan = null;
+                }
+                else if (plan == null && free && Time.time >= nextGuess && st.Dist < 80f && known == Cue.None)
+                {
+                    // Yi close and about to start: now and then his first swing is guessed at
+                    nextGuess = Time.time + 0.4f;
+                    act = YiRandom.Value < 0.25f ? "parry" : null;
+                }
+                if (act == null && plan == null && free && Time.time >= nextAct)
+                {
+                    act = DuelPick(player, st, known, Time.time < holdFireUntil || boss.shieldUp, boss.TalismanOnMe);
+                    if (act == "in" || act == "out" || act == "stay")
+                    {
+                        moveDir = act == "in" ? st.Toward : act == "out" ? -st.Toward : 0;
+                        moveUntil = Time.time + YiRandom.Range(0.15f, 0.35f);
+                        nextAct = moveUntil;
+                        act = null;
+                    }
+                }
+                if (act != null)
+                {
+                    foreach (var step in act.Split(' '))
+                    {
+                        BotRead(boss, player, st);
+                        // A parry faces the hit; the rest is as the other styles press it
+                        var run = step == "parry" ? BotTap(B.Parry, st.Toward, 0.05f)
+                            : step == "drink" ? (st.Ground && !st.Holding && player.potion.CanDrink ? BotTap(B.Heal, 0, 0.05f) : null)
+                            : BotAction(boss, player, st, step);
+                        if (run == null)
+                        {
+                            break;
+                        }
+                        stats.Acts[step] = stats.Acts.TryGetValue(step, out int c) ? c + 1 : 1;
+                        LogAct(boss, player, st, step, $" saw={known}");
+                        yield return run;
+                        FakePlayer.Stick(0f);
+                        if (step.StartsWith("roll"))
+                        {
+                            // Into the next step as the roll ends
+                            yield return BotWait(act.Contains(" ") ? 0.2f : 0f);
+                        }
+                        if (boss == null || Current != boss || duelLost)
+                        {
+                            yield break;
+                        }
+                    }
+                    nextAct = Time.time + YiRandom.Range(0.12f, 0.35f);
+                    continue;
+                }
+                FakePlayer.Stick(Time.time < moveUntil ? moveDir : 0f);
+                yield return null;
+            }
+        }
+
+        /// <summary>The bot's own move when nothing is to be answered; "in", "out" and "stay" only walk.</summary>
+        private static string DuelPick(Player player, BotState st, Cue known, bool noSwing, bool stuck)
+        {
+            bool open = known == Cue.Hurt || known == Cue.Drink;
+            bool attacks = known >= Cue.Swing1 && known <= Cue.DashSlash;
+            if (stuck && st.Chi >= 1f)
+            {
+                return "detonate";
+            }
+            if (player.health.currentValue < player.health.maxHealth.Value * 0.45f && player.potion.CanDrink && !attacks)
+            {
+                // Yi seldom leaves room: made with a roll first
+                return st.Holding ? "release" : st.Dist > 150f || known == Cue.Down ? "drink" : "roll- drink";
+            }
+            if (st.Holding)
+            {
+                if (st.Full && st.Dist < 165f && !noSwing)
+                {
+                    return "release";
+                }
+                return st.Full ? "in" : st.Dist < 130f ? "out" : "stay";
+            }
+            if (known == Cue.Down)
+            {
+                return "hold";
+            }
+            if (attacks)
+            {
+                return "stay";
+            }
+            var opts = new List<(string act, float w)>();
+            bool chi = st.Chi >= 1f;
+            if (st.Dist < 70f)
+            {
+                opts.Add(("swing", noSwing ? 0f : open ? 6f : 3f));
+                opts.Add(("palm", chi ? (open || noSwing ? 4f : 1.5f) : 0f));
+                opts.Add(("roll+", open ? 0f : 0.8f));
+                opts.Add(("out", open ? 0f : 1f));
+                opts.Add(("stay", open ? 0f : 0.7f));
+            }
+            else if (st.Dist < 200f)
+            {
+                opts.Add(("roll+ swing", noSwing ? 0f : open ? 5f : 1.5f));
+                opts.Add(("roll+ palm", chi ? (open ? 3f : 1.2f) : 0f));
+                opts.Add(("jump+ kick", noSwing ? 0f : 0.7f));
+                opts.Add(("hold", open ? 0f : 1.2f));
+                opts.Add(("in", 2f));
+                opts.Add(("stay", open ? 0f : 1f));
+            }
+            else
+            {
+                opts.Add(("hold", 3f));
+                opts.Add(("in", 3f));
+                opts.Add(("arrow", 0.7f));
+            }
+            float r = YiRandom.Value * opts.Sum(o => o.w);
+            foreach (var o in opts)
+            {
+                r -= o.w;
+                if (o.w > 0f && r <= 0f)
+                {
+                    return o.act;
+                }
+            }
+            return "stay";
         }
     }
 }
