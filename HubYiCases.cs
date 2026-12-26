@@ -422,7 +422,7 @@ namespace NineSolsMemoryPractice
             FakePlayer.Attach();
             try
             {
-                foreach (var c in Cases().Concat(ParryCases()).Concat(Batch2Cases()).Concat(BlastCases()).Concat(HabitCases()).Concat(LeaveCases()).Concat(JumpInCases()).Concat(ChainCases()).Concat(WakeParryCases()).Concat(LandingCases()).Concat(CautionCases()).Concat(RollOutCases()).Concat(ChargedJumpCases()).Where(c => only.Length == 0 || only.Any(o => c.Id.StartsWith(o))).SelectMany(c => Enumerable.Repeat(c, times)))
+                foreach (var c in Cases().Concat(ParryCases()).Concat(Batch2Cases()).Concat(BlastCases()).Concat(HabitCases()).Concat(LeaveCases()).Concat(JumpInCases()).Concat(ChainCases()).Concat(WakeParryCases()).Concat(LandingCases()).Concat(CautionCases()).Concat(DuelCases()).Concat(FooCases()).Concat(RollOutCases()).Concat(ChargedJumpCases()).Where(c => only.Length == 0 || only.Any(o => c.Id.StartsWith(o))).SelectMany(c => Enumerable.Repeat(c, times)))
                 {
                     foreach (float offset in c.Jitter ? new[] { -0.05f, 0f, 0.05f } : new[] { 0f })
                     {

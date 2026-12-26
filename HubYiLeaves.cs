@@ -320,7 +320,7 @@ namespace NineSolsMemoryPractice
                     swings += boss.PickBreak(dist, player.transform.position.x - boss.transform.position.x) == "swing" ? 1 : 0;
                 }
                 float share = swings / (float)draws;
-                Rec($"MARK swing share {(share > 0.45f ? "high" : share < 0.15f ? "low" : "fits")} at {dist:F0}: {share:P0}");
+                Rec($"MARK swing share {(share > (dist < DashAttackMin ? 0.45f : 0.2f) ? "high" : share < (dist < DashAttackMin ? 0.15f : 0.02f) ? "low" : "fits")} at {dist:F0}: {share:P0}");
             }
             yield return null;
         }

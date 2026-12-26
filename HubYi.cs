@@ -1510,7 +1510,7 @@ namespace NineSolsMemoryPractice
         /// </summary>
         private void StartCharge(bool air)
         {
-            if (ChargeAlreadyHeld())
+            if (ChargeAlreadyHeld() || (!air && NoChargeAtCharge()))
             {
                 return;
             }
@@ -1983,6 +1983,10 @@ namespace NineSolsMemoryPractice
                         if (chargeAir)
                         {
                             StartAir(new AirPlan { Name = "AirCharge", Steer = Steer.Toward, Act = AirAct.Charge, ActAt = ActAtApex, After = 0.6f });
+                        }
+                        else if (LeavesDuelAtRelease(dx))
+                        {
+                            // Full only now, or waited for its moment, with the player's full too
                         }
                         else if (HoldsChargeForLanding(player, dx))
                         {

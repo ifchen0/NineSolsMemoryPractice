@@ -247,6 +247,9 @@ namespace NineSolsMemoryPractice
         // The answers to a charge not full yet, by weight. The charge is held as a bait too (play 2026-12-25: 38 of 58
         // answers were the swing, 22 of them parried or blocked, a talisman stuck within 1.3 s of 6): the swing is
         // about a third with no chi. The palm, which no parry stops, weighs most with the chi for it.
+        // From past the run in (DashAttackMin) the swing is the dash attack, which a roll or the slash beat (bot fights
+        // 2026-12-26: Yi lost 53, the player 39, against 6 and 33 from closer): seldom, the kick or a run in instead.
+        private const float DashSwingWeight = 0.5f, FarKickWeight = 2.5f, StepWeight = 1.5f;
         private const float SwingWeight = 2f, KickWeight = 1.5f, PalmWeight = 4f, ThroughWeight = 1.5f, BackWeight = 1f, WaitWeight = 1.5f;
 
         /// <summary>Waiting for what the charge turns into: this long at most, and over this long before it is full.</summary>
@@ -259,10 +262,15 @@ namespace NineSolsMemoryPractice
         private string PickBreak(float dist, float dx)
         {
             int back = dx > 0f ? -1 : 1;
-            var ways = new List<(string way, float w)> { ("swing", SwingWeight) };
+            bool far = dist >= DashAttackMin;
+            var ways = new List<(string way, float w)> { ("swing", far ? DashSwingWeight : SwingWeight) };
+            if (far && !ChargeBeatsRun(dist, dx, ComboRange))
+            {
+                ways.Add(("step", StepWeight));
+            }
             if (dist > 60f && Player.i.IsOnGround)
             {
-                ways.Add(("kick", KickWeight));
+                ways.Add(("kick", far ? FarKickWeight : KickWeight));
             }
             if (CanFoo && dist > 30f && dist < PalmFrom)
             {
@@ -306,6 +314,10 @@ namespace NineSolsMemoryPractice
             {
                 case "kick":
                     StartAir(KickPlan(dist));
+                    break;
+                case "step":
+                    // Decided again on the way when the charge gets there first (StopsForCharge)
+                    StartApproach(ComboRange, Then.Combo);
                     break;
                 case "through":
                     RollThrough(dx);

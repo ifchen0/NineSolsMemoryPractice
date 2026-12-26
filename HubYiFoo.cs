@@ -34,6 +34,14 @@ namespace NineSolsMemoryPractice
         private static readonly float[] ChargeCommits = { 0.25f, 0.45f, 0.65f, 0.85f, 1.05f };
         private const float ChargeClipEnd = 1.583f;
         private const float ReleaseBreak = 0.067f;
+        /// <summary>
+        /// The explosion by level. The player's own numbers (80, 160, 256, 320, 512) are made for bosses with
+        /// thousands of health. Eigong's talisman hits for about 115 (55 x 1.2 in the memories x 1.75) after 1.33 s
+        /// or more of wind-up; Yi's palm comes in 0.33 s, holds the player 0.5 s and always goes off once it sticks,
+        /// so only the fifth level is as strong as hers. The first is a swing's: the charged slash (80) takes 1.5 s to
+        /// hold, the palm nothing. Each chi more adds 20, as the sword wave's two add 40.
+        /// </summary>
+        private static readonly float[] FooDamage = { 40f, 60f, 80f, 100f, 120f };
         private const float RecoveryLength = 0.2f;
         /// <summary>A player this close who swings makes the charge let go early.</summary>
         private const float EarlyReleaseRange = 110f;
@@ -353,8 +361,8 @@ namespace NineSolsMemoryPractice
 
         /// <summary>
         /// PlayerFooExplodeState.ExplodeCharge: the charged levels, no more than the chi, are spent and set the
-        /// level; the explosion hits where the talisman is with the player's own charge style damage for that
-        /// level (FooManager.CalFooExplodeDamage), and nothing can parry it.
+        /// level; the explosion hits where the talisman is with Yi's own damage for that level (FooDamage), and
+        /// nothing can parry it.
         /// </summary>
         private void Detonate()
         {
@@ -366,24 +374,8 @@ namespace NineSolsMemoryPractice
             fooExploding = true;
             Rec($"talisman explodes lv{level}");
             chi -= level;
-            var fm = SingletonBehaviour<FooManager>.Instance;
+            float dmg = FooDamage[level - 1];
             bool ultimate = Player.i != null && Player.i.mainAbilities.FooExplodeConsecutiveStyleUpgrade.IsActivated;
-            float dmg;
-            if (fm == null)
-            {
-                dmg = 60f * level;
-            }
-            else
-            {
-                switch (level)
-                {
-                    case 1: dmg = fm.fooExplodeDamage_MultiVerLv1.ValueWithBaseRatio; break;
-                    case 2: dmg = fm.fooExplodeDamage_MultiVerLv2.ValueWithBaseRatio; break;
-                    case 3: dmg = fm.fooExplodeDamage_MultiVerLv3.ValueWithBaseRatio; break;
-                    case 4: dmg = fm.fooExplodeDamage_MultiVerLv4.ValueWithBaseRatio; break;
-                    default: dmg = ultimate ? fm.fooExplodeDamage_MultiVerUltimate.ValueWithBaseRatio : fm.fooExplodeDamage_MultiVerLv5.ValueWithBaseRatio; break;
-                }
-            }
             // FooDeposit.Explode: the fifth level's look needs the upgrade, else the fourth's
             int look = level == 5 && !ultimate ? 4 : level;
             var pos = talisman.transform.position;

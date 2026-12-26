@@ -382,6 +382,10 @@ namespace NineSolsMemoryPractice
             }
             if (HoldFull && dist <= reach && p != null && p.CurrentStateType != PlayerStateType.Parry)
             {
+                if (KeepsFromDuel(dist) && LeavesDuel(dist, dx))
+                {
+                    return true;
+                }
                 ReleaseHold("in reach");
                 return true;
             }
@@ -393,6 +397,15 @@ namespace NineSolsMemoryPractice
             }
             if (dist > reach)
             {
+                // Not in at a full charge: out of its reach, he waits with his own
+                if (DuelFree && DuelLost(p) && dist < ChargeSafe + 60f)
+                {
+                    if (dist >= ChargeSafe || !LeavesDuel(dist, dx))
+                    {
+                        ToIdle(0.15f);
+                    }
+                    return true;
+                }
                 if (YiRandom.Value < 0.6f)
                 {
                     StartApproach(reach - 15f, Then.Decide);
@@ -428,6 +441,18 @@ namespace NineSolsMemoryPractice
             if (dist > reach)
             {
                 return false;
+            }
+            if (KeepsFromDuel(dist))
+            {
+                float dx = p.transform.position.x - transform.position.x;
+                if (WalkingClear(dx))
+                {
+                    return false;
+                }
+                if (LeavesDuel(dist, dx))
+                {
+                    return true;
+                }
             }
             ReleaseHold("in reach while spacing");
             return true;
@@ -482,7 +507,7 @@ namespace NineSolsMemoryPractice
             }
             float dist = Mathf.Abs(dx);
             // A player keeping away is sniped: the charge held from here
-            if (PlayerKeepsAway && (testPick == "hold" || YiRandom.Value < HoldStartRate))
+            if (PlayerKeepsAway && !(DuelFree && dist < ChargeSafe && ChargeShows(Player.i)) && (testPick == "hold" || YiRandom.Value < HoldStartRate))
             {
                 Face(dx);
                 Think($"player keeps away at {dist:F0}: presses attack to hold a charge");
@@ -832,7 +857,7 @@ namespace NineSolsMemoryPractice
             }
             bool palmFits = CanFoo && dist <= PalmFrom;
             // The charged slash only from range; up close the palm or the swings
-            bool chargeFits = !blitzClose && HoldFull && dist >= SnipeMin && dist <= reach + (last ? BlitzLungeExtra : 0f);
+            bool chargeFits = !blitzClose && HoldFull && dist >= SnipeMin && dist <= reach + (last ? BlitzLungeExtra : 0f) && !KeepsFromDuel(dist);
             string what = null;
             if (chargeFits && palmFits && chi >= BigSwordChi + 1f && YiRandom.Value < 0.4f)
             {

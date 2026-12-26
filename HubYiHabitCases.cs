@@ -24,8 +24,8 @@ namespace NineSolsMemoryPractice
             yield return new Case { Id = "I-14", NoPursue = true, Gap = 140f, Setup = ChargeIntoStance, Watch = 1.5f, Check = r => Need((r.Has("COUNTER"), "slash not countered"), (r.YiClean, "Yi hurt")) };
             // The stance's own time over with the charge still held in reach: kept for the slash
             yield return new Case { Id = "I-16", NoPursue = true, Gap = 100f, Setup = ChargeHeldOn, Input = StanceAtCharge, Watch = 2f, Check = r => Need((r.Has("MARK slash"), "no slash"), (!r.Between("-> Counter", "MARK slash", "let go of the stance"), "let go ahead of the slash"), (r.Has("COUNTER"), "slash not countered"), (r.YiClean, "Yi hurt")) };
-            // Both with a full charge: he goes on into the reach of his own and lets it go
-            yield return new Case { Id = "A-51", NoPursue = true, Gap = 240f, Free = true, Setup = ChargeHeldOn, Input = OwnChargeIn, Watch = 1.6f, Check = r => Need((!r.Has("stops at"), "turned back with his own charge full"), (r.Has("lets the held charge go"), "his charge not let go")) };
+            // Both with a full charge: run in with his own, he does not let it go at the player's from the edge of his reach
+            yield return new Case { Id = "A-51", NoPursue = true, Gap = 240f, Free = true, Setup = ChargeHeldOn, Input = OwnChargeIn, Watch = 1.6f, Check = r => Need((!r.Has("lets the held charge go"), "his charge let go at the player's"), (r.YiClean, "Yi hurt")) };
             // The full charge: a run in stopped, the close break a roll to the player's back
             yield return new Case { Id = "A-36", Gap = 330f, Setup = ChargeHeld, Input = RunsIn, Watch = 2.4f, Check = r => Need((r.Has("for the full charge"), "did not stop"), (r.YiClean, "Yi hurt")) };
             yield return new Case { Id = "A-37", NoPursue = true, Gap = 70f, Setup = ChargeHeld, Watch = 2.2f, Check = r => Need((r.Has("the charge"), "no answer to the charge"), (!r.Has(": swing"), "swung into a full charge"), (r.YiClean, "Yi hurt")) };

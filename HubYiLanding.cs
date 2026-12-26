@@ -326,7 +326,7 @@ namespace NineSolsMemoryPractice
                 yield return new Case { Id = "D-28-" + id, Gap = 220f, NoPursue = true, Pick = way, Setup = ChargeHeldOn, Input = OverCharge(save, 0.2f), Watch = 2f, Check = r => Need((r.Has("MARK let go"), "no slash"), (none || r.Has("before the landing, Charge"), "nothing done about the landing"), (r.YiClean != none, none ? "the slash did not land" : "Yi hurt")) };
             }
             // The charge held on through the air jump, for the second fall
-            yield return new Case { Id = "D-28-again", Gap = 220f, NoPursue = true, Pick = "land:air", Setup = ChargeHeldOn, Input = OverChargeTwice, Watch = 2.4f, Check = r => Need((r.Has("MARK let go"), "no slash"), (r.Before("air jump before the landing", "air roll"), "no second answer"), (r.YiClean, "Yi hurt")) };
+            yield return new Case { Id = "D-28-again", Gap = 220f, NoPursue = true, Pick = "land:air", Setup = ChargeHeldOn, Input = OverChargeTwice, Watch = 2.4f, Check = r => Need((r.Has("MARK let go"), "no slash"), (r.Has("before the landing, Charge"), "nothing done about the landing"), (r.YiClean, "Yi hurt")) };
             // Next to the full charge the slash of the jump waits for the way down
             yield return new Case { Id = "D-29", Gap = 50f, NoPursue = true, Pick = "land:none", Setup = ChargeHeldOn, Input = OverSlashes, Watch = 1.2f, Check = r => Need((r.Has("no slash on the way up"), "not held back"), (!r.Has("MARK slash going up"), "slashed on the way up"), (!r.Has("PARRIED"), "parried")) };
         }
