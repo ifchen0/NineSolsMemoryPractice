@@ -17,7 +17,10 @@ namespace NineSolsMemoryPractice
         /// <summary>The change of the landing point is decided this long before the landing.</summary>
         private const float LandLookMin = 0.14f, LandLookMax = 0.26f;
 
-        /// <summary>How often the landing point is changed, the rest left for the landing itself.</summary>
+        /// <summary>
+        /// How often the landing point is changed, the rest left for the landing itself; always for a charge, let go before
+        /// he is down (bot fights 2026-12-26: hit falling 16 of 186 unanswered, 1 of 64 answered).
+        /// </summary>
         private const float LandAirRate = 0.4f;
 
         /// <summary>With nothing on its way yet, only a player close by, how often he does anything about it.</summary>
@@ -32,16 +35,41 @@ namespace NineSolsMemoryPractice
         /// <summary>The air roll with the glide after it carries him about this far.</summary>
         private const float AirRollReach = 120f;
 
+        /// <summary>Over a held charge, how often the air jump is kept for the fall, so that the landing is not timed.</summary>
+        private const float OverSaveRate = 0.5f;
+
+        /// <summary>So close to a full charge no slash on the way up: it was parried, and the charge hit the stagger.</summary>
+        private const float OverSlashFrom = 60f;
+
         private enum LandRisk { None, Near, Swing, Charge }
 
         private float landLook;
         private bool landLooked;
 
-        /// <summary>From BeginAir: one look a jump.</summary>
+        /// <summary>From BeginAir, and for the air jump of an answer: one look a fall.</summary>
         private void ResetLanding()
         {
             landLooked = false;
             landLook = YiRandom.Range(LandLookMin, LandLookMax);
+        }
+
+        /// <summary>The jump over a player with the charge held; the air jump on the way up, or kept for the fall.</summary>
+        private static AirPlan OverChargePlan(bool? save = null)
+        {
+            bool late = save ?? YiRandom.Value < OverSaveRate;
+            return new AirPlan { Name = "JumpOver", Steer = Steer.Over, AirJumpAt = late ? -1f : 0.35f, FaceBack = true, After = 0.15f };
+        }
+
+        /// <summary>From the slash added to a jump over: only on the way down when it starts next to a full charge.</summary>
+        private void NoSlashUpAtCharge(AirPlan p)
+        {
+            var player = Player.i;
+            if (p.Name != "JumpOver" || player == null || !ChargeShows(player) || Mathf.Abs(player.transform.position.x - transform.position.x) >= OverSlashFrom)
+            {
+                return;
+            }
+            p.ActFrom = p.AirJumpAt >= 0f ? 0.76f : 0.5f;
+            Think("no slash on the way up, a full charge below");
         }
 
         /// <summary>The answers are on: in play and in their own tests.</summary>
@@ -104,7 +132,7 @@ namespace NineSolsMemoryPractice
             return risk != LandRisk.None && (LandForced || YiRandom.Value < Mathf.Lerp(1f, LeaveEase, Ease) * (risk == LandRisk.Near ? LandNearRate : 1f));
         }
 
-        /// <summary>From the fall, once a jump: another landing point, by the air jump or the air roll he has left.</summary>
+        /// <summary>From the fall, once each: another landing point, by the air jump or the air roll he has left.</summary>
         private void LooksAtLanding()
         {
             var p = Player.i;
@@ -121,7 +149,7 @@ namespace NineSolsMemoryPractice
             float x = transform.position.x;
             float landX = ClampToArena(x + vel.x * fall);
             var risk = RiskAt(p, landX, fall, out var th);
-            if (!MindsLanding(risk) || (!LandForced && YiRandom.Value >= LandAirRate))
+            if (!MindsLanding(risk) || (!LandForced && risk != LandRisk.Charge && YiRandom.Value >= LandAirRate))
             {
                 return;
             }
@@ -146,7 +174,7 @@ namespace NineSolsMemoryPractice
                 }
             }
             // Up again in time: the jump comes after its delay, and he is still falling until then
-            if (!airJumpUsed && fall > Air.AirJumpDelay + 0.05f)
+            if (!airJumpUsed && fall > Air.AirJumpDelay + 0.05f && AirJumpSafe(th, now))
             {
                 ways.Add("air jump");
             }
@@ -168,6 +196,8 @@ namespace NineSolsMemoryPractice
                     plan.Steer = dist < 140f || !away ? Steer.Over : Steer.Away;
                     plan.AirJumpAt = airTime;
                     plan.FaceBack = true;
+                    // The second fall is looked at again: the charge was held on for it (bot fights 2026-12-26)
+                    ResetLanding();
                     break;
                 default:
                     if (way == "air roll away")
@@ -180,6 +210,20 @@ namespace NineSolsMemoryPractice
                     StartSegment("AirDash");
                     break;
             }
+        }
+
+        /// <summary>Up again before the slash on its way comes through where he falls.</summary>
+        private bool AirJumpSafe(Threat th, float now)
+        {
+            var st = Air;
+            float x = transform.position.x, y = transform.position.y;
+            float low = Mathf.Max(groundY, y + vel.y * st.AirJumpDelay);
+            return th == null || FirstHit(th, t =>
+            {
+                float s = t - now;
+                float up = s < st.AirJumpDelay ? Mathf.Lerp(y, low, s / st.AirJumpDelay) : low + st.AirJumpSpeed * (s - st.AirJumpDelay);
+                return new Vector2(x + vel.x * s, up);
+            }, -1f, -1f, -1f, -1f, true, GuardMargin) < 0f;
         }
 
         /// <summary>
@@ -249,7 +293,7 @@ namespace NineSolsMemoryPractice
                     break;
                 default:
                     Face(dx);
-                    StartAir(new AirPlan { Name = "JumpOver", Steer = Steer.Over, AirJumpAt = 0.35f, FaceBack = true, After = 0.15f });
+                    StartAir(OverChargePlan());
                     break;
             }
             return true;
@@ -274,6 +318,70 @@ namespace NineSolsMemoryPractice
             }
             yield return new Case { Id = "D-26-back", Gap = 140f, NoPursue = true, Pick = "land:back", Setup = ChargeHeldOn, Input = HitsLanding(null, 0.08f), Watch = 1.8f, Check = r => Need((r.Has("MARK let go"), "no slash"), (r.Has("as he lands, Charge"), "nothing done about the landing"), (r.YiClean, "Yi hurt")) };
             yield return new Case { Id = "D-26-none", Gap = 70f, NoPursue = true, Pick = "land:none", Setup = ChargeHeldOn, Input = HitsLanding(null, 0.08f), Watch = 1.8f, Check = r => Need((r.Has("MARK let go"), "no slash"), (!r.YiClean, "the slash did not land")) };
+            // Over the full charge, the slash let go while he is still falling: the air roll with the air jump gone, the
+            // air jump kept for it, whichever there is, and nothing done (the control)
+            foreach (var (id, way, save) in new[] { ("airroll", "land:air roll", false), ("airjump", "land:air jump", true), ("any", "land:air", true), ("none", "land:none", false) })
+            {
+                bool none = id == "none";
+                yield return new Case { Id = "D-28-" + id, Gap = 220f, NoPursue = true, Pick = way, Setup = ChargeHeldOn, Input = OverCharge(save, 0.2f), Watch = 2f, Check = r => Need((r.Has("MARK let go"), "no slash"), (none || r.Has("before the landing, Charge"), "nothing done about the landing"), (r.YiClean != none, none ? "the slash did not land" : "Yi hurt")) };
+            }
+            // The charge held on through the air jump, for the second fall
+            yield return new Case { Id = "D-28-again", Gap = 220f, NoPursue = true, Pick = "land:air", Setup = ChargeHeldOn, Input = OverChargeTwice, Watch = 2.4f, Check = r => Need((r.Has("MARK let go"), "no slash"), (r.Before("air jump before the landing", "air roll"), "no second answer"), (r.YiClean, "Yi hurt")) };
+            // Next to the full charge the slash of the jump waits for the way down
+            yield return new Case { Id = "D-29", Gap = 50f, NoPursue = true, Pick = "land:none", Setup = ChargeHeldOn, Input = OverSlashes, Watch = 1.2f, Check = r => Need((r.Has("no slash on the way up"), "not held back"), (!r.Has("MARK slash going up"), "slashed on the way up"), (!r.Has("PARRIED"), "parried")) };
+        }
+
+        /// <summary>Yi jumps over the held charge; it is let go this long before he is down.</summary>
+        private static Func<HubYi, Player, CaseRun, IEnumerator> OverCharge(bool save, float before)
+        {
+            return (boss, player, run) => HitsLandingRun(boss, player, null, before, () =>
+            {
+                string was = forceFollow;
+                forceFollow = "none";
+                boss.Face(player.transform.position.x - boss.transform.position.x);
+                boss.StartAir(OverChargePlan(save));
+                forceFollow = was;
+            });
+        }
+
+        /// <summary>Over the held charge, the first answer the air jump; the slash is let go in the fall after it.</summary>
+        private static IEnumerator OverChargeTwice(HubYi boss, Player player, CaseRun run)
+        {
+            forceFollow = "none";
+            boss.Face(player.transform.position.x - boss.transform.position.x);
+            boss.StartAir(OverChargePlan(true));
+            forceFollow = null;
+            // No roll for the first answer
+            boss.airRolled = true;
+            for (float t0 = Time.time; Time.time - t0 < 2f && !boss.airJumpUsed;)
+            {
+                yield return null;
+            }
+            boss.airRolled = false;
+            for (float t0 = Time.time; Time.time - t0 < 2f && (boss.vel.y >= 0f || boss.airJumpDelay >= 0f || boss.FallTime() > 0.2f);)
+            {
+                yield return null;
+            }
+            Rec("MARK let go");
+            FakePlayer.Set(B.Attack, false);
+        }
+
+        /// <summary>The jump over with the slash added; marks a slash begun before the top.</summary>
+        private static IEnumerator OverSlashes(HubYi boss, Player player, CaseRun run)
+        {
+            forceFollow = "attack";
+            boss.Face(player.transform.position.x - boss.transform.position.x);
+            boss.StartAir(OverChargePlan(false));
+            forceFollow = null;
+            while (boss.mode == Mode.Air && boss.vel.y > 0f)
+            {
+                if (boss.airHits > 0)
+                {
+                    Rec("MARK slash going up");
+                    yield break;
+                }
+                yield return null;
+            }
         }
 
         /// <summary>Yi jumps straight up; the move is started this long before he is down (null: the held charge is let go).</summary>
@@ -282,9 +390,9 @@ namespace NineSolsMemoryPractice
             return (boss, player, run) => HitsLandingRun(boss, player, move, before);
         }
 
-        private static IEnumerator HitsLandingRun(HubYi boss, Player player, string move, float before)
+        private static IEnumerator HitsLandingRun(HubYi boss, Player player, string move, float before, Action jump = null)
         {
-            boss.YiJumpsUp();
+            (jump ?? boss.YiJumpsUp)();
             float t0 = Time.time, due = -1f;
             // Timed on the landing he was heading for, whatever he does about it
             while (Time.time - t0 < 2f && (due < 0f || Time.time < due))

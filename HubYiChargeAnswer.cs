@@ -317,7 +317,7 @@ namespace NineSolsMemoryPractice
                     StartFoo(false, PickFooLevel());
                     break;
                 case "over":
-                    StartAir(new AirPlan { Name = "JumpOver", Steer = Steer.Over, AirJumpAt = 0.35f, FaceBack = true, After = 0.15f });
+                    StartAir(OverChargePlan());
                     break;
                 case "clear":
                     GetsClear(dist, dx, ChargeSafe);

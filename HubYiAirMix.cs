@@ -234,6 +234,7 @@ namespace NineSolsMemoryPractice
                     p.ActRange = 70f;
                     p.ActMaxDy = FollowUpMaxDy;
                     p.After = Mathf.Max(p.After, 0.5f);
+                    NoSlashUpAtCharge(p);
                     break;
                 case "dash":
                     // The air roll at the top, on at the player

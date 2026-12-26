@@ -244,7 +244,7 @@ namespace NineSolsMemoryPractice
                     return true;
                 case "jump over":
                     Face(dx);
-                    StartAir(new AirPlan { Name = "JumpOver", Steer = Steer.Over, AirJumpAt = 0.35f, FaceBack = true, After = 0.15f });
+                    StartAir(OverChargePlan());
                     return true;
                 case "kick":
                     Face(dx);
