@@ -31,6 +31,9 @@ namespace NineSolsMemoryPractice
             internal float Dx, Dy, Dist, Chi;
             internal int Toward;
             internal string Last = "";
+            /// <summary>"duel": the roll away to drink is spent for this potion; it was just made; the potions left then.</summary>
+            internal bool DrinkRolled, AfterDrinkRoll;
+            internal float Potions = -1f;
         }
 
         private static IEnumerator PlayerBotTest(HubYi boss, Player player, PlayerParryState parry)
@@ -558,6 +561,20 @@ namespace NineSolsMemoryPractice
             yield return FakePlayer.Press(b, seconds);
         }
 
+        /// <summary>
+        /// A parry facing the way given. On the ground one with the back to the hit stops nothing, and the game turns the
+        /// player a frame after the stick: pressed together, the parry went the old way.
+        /// </summary>
+        private static IEnumerator BotParry(Player player, int dir)
+        {
+            FakePlayer.Stick(dir);
+            for (int i = 0; i < 3 && (int)player.Facing != dir && player.CurrentStateType == PlayerStateType.Normal; i++)
+            {
+                yield return null;
+            }
+            yield return FakePlayer.Press(B.Parry, 0.05f);
+        }
+
         private static IEnumerator BotHold()
         {
             // Attack stays down until a "release"
@@ -607,7 +624,7 @@ namespace NineSolsMemoryPractice
         // ---- Style "duel": a bot that reacts, fought to the end ----
 
         /// <summary>What the duel bot sees Yi do: only what shows on the screen, never his plans.</summary>
-        private enum Cue { None, Swing1, Swing2, Swing3, DashSlash, Glow, FullGlow, Charged, Palm, Talisman, AirHit, Guard, Drink, Hurt, Down }
+        private enum Cue { None, Swing1, Swing2, Swing3, DashSlash, Glow, FullGlow, Charged, Palm, Talisman, AirHit, Guard, Drink, Hurt, Down, RollIn }
 
         // At full strength from the first second, unlike Yi, who eases off at high health: the bot is the weaker
         // side, as it has only what the player's buttons can do. It sees as fast as Yi does, no faster.
@@ -668,6 +685,27 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        /// <summary>
+        /// Yi's own combo, not the player's: a swing follows 0.26 s after the last, and reaches the player 0.11 s in, the
+        /// third 0.25 (measured in 32 bot fights 2026-12-26; the damage comes 3 frames later). Out of a roll through
+        /// the player he swings 0.27 s after its start.
+        /// </summary>
+        private const float YiSwingGap = 0.26f, YiSwingHits = 0.11f, YiThirdHits = 0.25f, YiRollToSwing = 0.27f;
+
+        /// <summary>How often a parry is guessed at with Yi close, and with him running in or just landed.</summary>
+        private const float DuelGuessRate = 0.4f, DuelGuessRush = 0.6f;
+
+        /// <summary>A roll that starts at the player from close: it ends behind them.</summary>
+        private bool RollsAtPlayer
+        {
+            get
+            {
+                var p = Player.i;
+                float dx = p != null ? p.transform.position.x - moveOrigin.x : 0f;
+                return move == "Dash" && dx * moveFacing > 0f && Mathf.Abs(dx) < 90f;
+            }
+        }
+
         private Cue CueNow()
         {
             switch (mode)
@@ -675,7 +713,7 @@ namespace NineSolsMemoryPractice
                 case Mode.Attack:
                     return playing == "Attack1" ? Cue.Swing1 : playing == "Attack2" ? Cue.Swing2 : playing == "AttackCharged" ? Cue.Charged : Cue.Swing3;
                 case Mode.Move:
-                    return moveHash == AirChargeHash ? Cue.Charged : move == "DashAttack" ? Cue.DashSlash : Cue.None;
+                    return moveHash == AirChargeHash ? Cue.Charged : move == "DashAttack" ? Cue.DashSlash : RollsAtPlayer ? Cue.RollIn : Cue.None;
                 case Mode.Air:
                     return moveHash == AirChargeHash ? Cue.Charged : airAction == KickClip || (airAction != null && airAction.StartsWith("AirAttack")) ? Cue.AirHit : Cue.None;
                 case Mode.ChargeUp:
@@ -796,6 +834,9 @@ namespace NineSolsMemoryPractice
             Cue now = Cue.None, known = Cue.None;
             // What was seen and is not yet reacted to, oldest first
             var pending = new Queue<(Cue cue, float from, float due)>();
+            // Parries foreseen, soonest first: kept apart from the plan, which the next cue replaces
+            var guards = new List<float>();
+            float rushFrom = -1f, landedAt = -99f;
             string plan = null;
             float planAt = 0f, nextAct = Time.time + 0.5f, nextGuess = 0f, holdFireUntil = 0f, moveUntil = 0f;
             int moveDir = 0;
@@ -815,11 +856,18 @@ namespace NineSolsMemoryPractice
                 lastYi = boss.hp;
                 stats.Time = Time.time - t0;
                 BotRead(boss, player, st);
+                bool low = DuelLow(player);
                 // Off the ground and not about to land: a charged slash (0.25 s to its hit) goes under him
                 float h = boss.transform.position.y - boss.groundY;
                 float fall = Time.deltaTime > 0f ? (lastH - h) / Time.deltaTime : 0f;
                 bool inAir = h > 20f && h - fall * 0.25f > 20f;
+                if (h < 1f && lastH >= 1f)
+                {
+                    landedAt = Time.time;
+                }
                 lastH = h;
+                rushFrom = boss.mode != Mode.Approach ? -1f : rushFrom < 0f ? Time.time : rushFrom;
+                bool rushes = (rushFrom >= 0f && Time.time - rushFrom > DuelReactMin) || Time.time - landedAt < 0.3f;
 
                 var cue = boss.CueNow();
                 if (cue != now)
@@ -832,26 +880,51 @@ namespace NineSolsMemoryPractice
                 {
                     var (seenCue, from, _) = pending.Dequeue();
                     known = seenCue;
+                    if (seenCue >= Cue.Swing1 && seenCue <= Cue.DashSlash || seenCue >= Cue.Charged && seenCue <= Cue.AirHit)
+                    {
+                        // After his attack one more roll away for the potion
+                        st.DrinkRolled = false;
+                    }
                     bool near = st.Dist < 130f;
                     float lead = YiRandom.Range(DuelLeadMin, DuelLeadMax);
                     float r = YiRandom.Value;
+                    if (seenCue < Cue.Swing1 || seenCue > Cue.Swing3)
+                    {
+                        // The combo is over: the parries foreseen for it with it
+                        guards.Clear();
+                    }
                     switch (seenCue)
                     {
                         case Cue.Swing1:
-                            if (near)
+                            if (near && r < 0.8f)
                             {
-                                Plan(r < 0.8f ? "parry" : "roll+", from + SwingFree + SwingOn - lead);
+                                guards.Add(from + YiSwingGap + YiSwingHits - lead);
+                            }
+                            else if (near)
+                            {
+                                Plan("roll+", from + YiSwingGap + YiSwingHits - lead);
                             }
                             break;
                         case Cue.Swing2:
-                            if (near)
+                            if (near && r < 0.75f)
                             {
-                                Plan(r < 0.75f ? "parry" : "roll+", from + SwingFree + ThirdOn - lead);
+                                guards.Add(from + YiSwingGap + YiThirdHits - lead);
+                            }
+                            else if (near)
+                            {
+                                Plan("roll+", from + YiSwingGap + YiThirdHits - lead);
+                            }
+                            break;
+                        case Cue.RollIn:
+                            // Past the player and round: met as he swings, turned to where he comes out
+                            if (r < 0.8f)
+                            {
+                                guards.Add(from + YiRollToSwing + Mathf.Max(0f, YiSwingHits - lead - 0.03f));
                             }
                             break;
                         case Cue.Swing3:
-                            // His long recovery: hit back once it is past
-                            if (near)
+                            // His long recovery: hit back once it is past, or use it to get away for a drink
+                            if (near && !low)
                             {
                                 Plan("swing", Mathf.Max(Time.time, from + ThirdOff));
                             }
@@ -872,7 +945,8 @@ namespace NineSolsMemoryPractice
                             }
                             break;
                         case Cue.Talisman:
-                            // Broken by a hit from close, else rolled from at a guess of its blast
+                            // Nothing stops it (無懼玉), but a hit from close is free meanwhile; else rolled from at a guess of
+                            // its blast
                             Plan(st.Dist < 70f ? "swing" : "roll-", Time.time + (st.Dist < 70f ? 0f : YiRandom.Range(0.05f, 0.6f)));
                             break;
                         case Cue.Glow:
@@ -910,21 +984,27 @@ namespace NineSolsMemoryPractice
 
                 bool free = player.CurrentStateType == PlayerStateType.Normal || player.CurrentStateType == PlayerStateType.Attack;
                 string act = null;
-                if (plan != null && Time.time >= planAt)
+                if (guards.Count > 0 && Time.time >= guards[0])
+                {
+                    // Later than this the swing has hit
+                    act = Time.time - guards[0] < 0.12f ? "parry" : null;
+                    guards.RemoveAt(0);
+                }
+                else if (plan != null && Time.time >= planAt)
                 {
                     // Pressed too late to matter (an action or a hurt was in the way): dropped
                     act = Time.time - planAt < 0.2f ? plan : null;
                     plan = null;
                 }
-                else if (plan == null && player.CurrentStateType == PlayerStateType.Normal && Time.time >= nextGuess && st.Dist < 80f && known == Cue.None)
+                else if (plan == null && guards.Count == 0 && player.CurrentStateType == PlayerStateType.Normal && Time.time >= nextGuess && st.Dist < 80f && known == Cue.None)
                 {
                     // Yi close and about to start: now and then his first swing is guessed at
                     nextGuess = Time.time + 0.4f;
-                    act = YiRandom.Value < 0.4f ? "parry" : null;
+                    act = YiRandom.Value < (rushes || low ? DuelGuessRush : DuelGuessRate) ? "parry" : null;
                 }
-                if (act == null && plan == null && free && Time.time >= nextAct)
+                if (act == null && plan == null && guards.Count == 0 && free && Time.time >= nextAct)
                 {
-                    act = DuelPick(player, st, known, Time.time < holdFireUntil, boss.shieldUp, inAir);
+                    act = DuelPick(boss, player, st, known, Time.time < holdFireUntil, boss.shieldUp, inAir);
                     if (act == "in" || act == "out" || act == "stay")
                     {
                         moveDir = act == "in" ? st.Toward : act == "out" ? -st.Toward : 0;
@@ -952,13 +1032,13 @@ namespace NineSolsMemoryPractice
                         }
                         BotRead(boss, player, st);
                         if (i > 0 && st.Dist < 130f && pending.Count > 0 && Time.time >= pending.Peek().due
-                            && (pending.Peek().cue >= Cue.Swing1 && pending.Peek().cue <= Cue.DashSlash || pending.Peek().cue == Cue.Palm))
+                            && (pending.Peek().cue >= Cue.Swing1 && pending.Peek().cue <= Cue.DashSlash || pending.Peek().cue == Cue.Palm || pending.Peek().cue == Cue.RollIn))
                         {
                             // His attack seen in the middle of a chain: answered instead of the rest of it
                             break;
                         }
                         // A parry faces the hit; the rest is as the other styles press it
-                        var run = step == "parry" ? BotTap(B.Parry, st.Toward, 0.05f)
+                        var run = step == "parry" ? BotParry(player, st.Toward)
                             : step == "drink" ? (st.Ground && !st.Holding && player.potion.CanDrink ? BotTap(B.Heal, 0, 0.05f) : null)
                             : step == "palm" ? (st.Chi >= 1f && !st.Holding ? DuelPalm(boss, player, st.Toward) : null)
                             : step == "swing" && st.Dist > DuelSwingReach ? null
@@ -1022,15 +1102,68 @@ namespace NineSolsMemoryPractice
             yield return null;
         }
 
+        /// <summary>
+        /// After the roll away a drink from closer than this is cut short: hit in 37% from 110-150, 17% from 150-200
+        /// (393 drinks in bot fights, 2026-12-26). Yi's own is 120 (HealAfterEscapeMin), with the faster drink of 速藥玉.
+        /// </summary>
+        private const float DuelDrinkAfterRoll = 150f;
+
+        /// <summary>Low on health with a potion left: nothing is begun up close until it is drunk (DuelPick).</summary>
+        private static bool DuelLow(Player player)
+        {
+            return player.health.currentValue < player.health.maxHealth.Value * 0.45f && player.potion.CanDrink;
+        }
+
+        /// <summary>
+        /// Yi's rules for a drink (HealsNow): far enough, never into an attack or a blast on its way, a charge near left
+        /// first, and one roll away for each potion, one more after each attack of his. Null: no room yet. Before, it
+        /// rolled once and drank wherever that ended: 33 of 92 bouts were lost within 1.6 s of a drink, 28 of them with Yi inside 150.
+        /// </summary>
+        private static string DuelDrink(HubYi boss, Player player, BotState st, Cue known)
+        {
+            bool after = st.AfterDrinkRoll;
+            st.AfterDrinkRoll = false;
+            float left = player.potion.DrinkTimesLeft;
+            if (left != st.Potions)
+            {
+                st.Potions = left;
+                st.DrinkRolled = false;
+            }
+            if (!DuelLow(player))
+            {
+                return null;
+            }
+            bool attacks = known >= Cue.Swing1 && known <= Cue.DashSlash || known == Cue.Charged || known == Cue.Palm || known == Cue.Talisman || known == Cue.AirHit;
+            if (attacks || boss.talisman != null)
+            {
+                return null;
+            }
+            bool glows = known == Cue.Glow || known == Cue.FullGlow || (boss.Holding && boss.holdT >= ChargeGlowAt);
+            if (st.Dist >= (glows ? DrinkChargeSafe : after ? DuelDrinkAfterRoll : HealFar))
+            {
+                return st.Holding ? "release" : "drink";
+            }
+            float back = player.transform.position.x - st.Toward * 100f;
+            bool wall = YiArena.HasBounds && (back < YiArena.MinX || back > YiArena.MaxX);
+            if (st.DrinkRolled || !st.CanRoll || !st.Ground || wall)
+            {
+                return null;
+            }
+            st.DrinkRolled = true;
+            st.AfterDrinkRoll = true;
+            // From up close one roll (85) is not enough
+            return st.Dist < 70f ? "roll- hop-@0.27 land" : "roll-";
+        }
+
         /// <summary>The bot's own move when nothing is to be answered; "in", "out" and "stay" only walk.</summary>
-        private static string DuelPick(Player player, BotState st, Cue known, bool noSwing, bool shield, bool inAir)
+        private static string DuelPick(HubYi boss, Player player, BotState st, Cue known, bool noSwing, bool shield, bool inAir)
         {
             bool open = known == Cue.Hurt || known == Cue.Drink;
             bool attacks = known >= Cue.Swing1 && known <= Cue.DashSlash;
-            if (player.health.currentValue < player.health.maxHealth.Value * 0.45f && player.potion.CanDrink && !attacks)
+            string drink = DuelDrink(boss, player, st, known);
+            if (drink != null)
             {
-                // Yi seldom leaves room: made with a roll first
-                return st.Holding ? "release" : st.Dist > 150f || known == Cue.Down ? "drink" : "roll- drink";
+                return drink;
             }
             if (st.Holding)
             {
@@ -1041,6 +1174,19 @@ namespace NineSolsMemoryPractice
                 }
                 return st.Full ? "in" : st.Dist < 130f ? "out" : "stay";
             }
+            var opts = new List<(string act, float w)>();
+            if (DuelLow(player))
+            {
+                // No room for the potion yet: he guards (the parries of Duel) and backs off, and begins nothing. Seven of
+                // 28 bouts were lost with not one potion drunk, as he fought on here (2026-12-26)
+                float behind = player.transform.position.x - st.Toward * 60f;
+                bool cornered = YiArena.HasBounds && (behind < YiArena.MinX || behind > YiArena.MaxX);
+                opts.Add(("out", cornered ? 0f : 3f));
+                opts.Add(("stay", 1f));
+                // Out of the corner, under him
+                opts.Add(("roll+", cornered && !attacks && st.Dist < 90f ? 2f : 0f));
+                return Weighted(opts);
+            }
             if (known == Cue.Down)
             {
                 return "hold";
@@ -1049,7 +1195,6 @@ namespace NineSolsMemoryPractice
             {
                 return "stay";
             }
-            var opts = new List<(string act, float w)>();
             if (shield)
             {
                 // The swings and the talisman only clink on it: the charged slash breaks it, and 穿雲箭 from afar

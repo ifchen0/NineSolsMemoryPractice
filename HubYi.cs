@@ -2521,10 +2521,18 @@ namespace NineSolsMemoryPractice
         [HarmonyPatch(typeof(PlayerHealth), nameof(PlayerHealth.ReceiveDamage))]
         private static class ReceiveDamagePatch
         {
+            private static string hitWas = "";
+
             /// <summary>The game applies damage a few frames after the hit; none lands once the boss is down.</summary>
             private static bool Prefix(PlayerHealth __instance, DamageDealer damageDealer, out float __state, ref bool __result)
             {
                 __state = __instance.currentValue;
+                if (YiDealer(damageDealer) && Player.i != null)
+                {
+                    // Before the hit turns the player: a parry with the back to Yi stops nothing
+                    float side = Current.transform.position.x - Player.i.transform.position.x;
+                    hitWas = $"{Player.i.CurrentStateType} {(side * (int)Player.i.Facing >= 0f ? "facing" : "back turned")} dx={side:F0}";
+                }
                 if (YiDealer(damageDealer) && Current.mode == Mode.Dead)
                 {
                     __result = false;
@@ -2547,7 +2555,7 @@ namespace NineSolsMemoryPractice
                 {
                     return;
                 }
-                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} HIT player dmg={__state - __instance.currentValue:F0} taken={__result} by {damageDealer.name} in {Current.ModeName} pstate={Player.i.CurrentStateType}");
+                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} HIT player dmg={__state - __instance.currentValue:F0} taken={__result} by {damageDealer.name} in {Current.ModeName} pstate={Player.i.CurrentStateType} was={hitWas}");
                 Rec($"LANDED {__state - __instance.currentValue:F0}");
                 if (__result)
                 {
