@@ -924,7 +924,7 @@ namespace NineSolsMemoryPractice
                 }
                 if (act == null && plan == null && free && Time.time >= nextAct)
                 {
-                    act = DuelPick(player, st, known, Time.time < holdFireUntil || boss.shieldUp, inAir);
+                    act = DuelPick(player, st, known, Time.time < holdFireUntil, boss.shieldUp, inAir);
                     if (act == "in" || act == "out" || act == "stay")
                     {
                         moveDir = act == "in" ? st.Toward : act == "out" ? -st.Toward : 0;
@@ -1023,7 +1023,7 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>The bot's own move when nothing is to be answered; "in", "out" and "stay" only walk.</summary>
-        private static string DuelPick(Player player, BotState st, Cue known, bool noSwing, bool inAir)
+        private static string DuelPick(Player player, BotState st, Cue known, bool noSwing, bool shield, bool inAir)
         {
             bool open = known == Cue.Hurt || known == Cue.Drink;
             bool attacks = known >= Cue.Swing1 && known <= Cue.DashSlash;
@@ -1050,6 +1050,15 @@ namespace NineSolsMemoryPractice
                 return "stay";
             }
             var opts = new List<(string act, float w)>();
+            if (shield)
+            {
+                // The swings and the talisman only clink on it: the charged slash breaks it, and 穿雲箭 from afar
+                opts.Add(("hold", 4f));
+                opts.Add(("arrow", st.Dist > 120f ? 1.5f : 0f));
+                opts.Add(("out", st.Dist < 90f ? 1f : 0f));
+                opts.Add(("roll+", st.Dist < 70f ? 1f : 0f));
+                return Weighted(opts);
+            }
             bool chi = st.Chi >= 1f;
             // The blast takes all the chi, up to three, and hits as hard: saved up for, then sought
             float palm = !chi ? 0f : st.Chi >= 3f ? 3f : st.Chi >= 2f ? 2f : 1f;
@@ -1082,6 +1091,11 @@ namespace NineSolsMemoryPractice
                 opts.Add(("in", 1f));
                 opts.Add(("arrow", 0.7f));
             }
+            return Weighted(opts);
+        }
+
+        private static string Weighted(List<(string act, float w)> opts)
+        {
             float r = YiRandom.Value * opts.Sum(o => o.w);
             foreach (var o in opts)
             {

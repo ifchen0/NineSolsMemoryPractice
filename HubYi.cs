@@ -861,6 +861,7 @@ namespace NineSolsMemoryPractice
             else
             {
                 ReflectOnParry(data);
+                RecoverOnParry(dmg);
             }
             GainChi();
             Rec(accurate ? "PARRY accurate" : "PARRY late");
@@ -1204,6 +1205,11 @@ namespace NineSolsMemoryPractice
                 Escape(dx, "to heal", true);
                 return;
             }
+            // Low on health: mostly no move of his own
+            if (StaysCareful(dist, dx))
+            {
+                return;
+            }
             // Full strength: a charge held from beyond close range, a blitz from far
             if (FullStrengthDecide(dx))
             {
@@ -1453,6 +1459,11 @@ namespace NineSolsMemoryPractice
             // At low health the full three hit combo comes more often
             r = Mathf.Lerp(r, 1f, 0.4f * Pressure);
             int hits = r < 0.2f ? 1 : r < 0.5f ? 2 : 3;
+            // Combo(1f) is asked for whole (the sword wave comes off its third swing)
+            if (r < 1f && hits > 1 && CutsCombo)
+            {
+                hits--;
+            }
             queue.Clear();
             foreach (var s in new[] { "Attack1", "Attack2", "Attack3" }.Take(hits))
             {
@@ -2070,7 +2081,10 @@ namespace NineSolsMemoryPractice
                         if (counterNext && modeTime >= counterAt && !Airborne)
                         {
                             counterNext = false;
-                            Pursue(dx, "counter after the parry");
+                            if (!CountersWithChi(dx))
+                            {
+                                Pursue(dx, "counter after the parry");
+                            }
                             if (mode != Mode.Hurt)
                             {
                                 break;

@@ -63,14 +63,18 @@ namespace NineSolsMemoryPractice
                 Plugin.Log.LogInfo($"[Duel] bot {(to ? "takes the player" : "lets go of the player")}");
             }
 
+            /// <summary>Tests: every other fight without the caution.</summary>
+            private static bool compare;
+
             private IEnumerator Fight(HubYi boss, Player player)
             {
                 fighting = true;
                 bouts++;
+                careless = compare && bouts % 2 == 1;
                 var st = new DuelStats();
                 // Plugged in for each fight anew: the room is loaded again after a death
                 FakePlayer.Attach();
-                Plugin.Log.LogInfo($"[Duel] ===== arena bout {bouts} player hp={player.health.currentValue:F0} yi hp={boss.hp:F0}");
+                Plugin.Log.LogInfo($"[Duel] ===== arena bout {bouts} player hp={player.health.currentValue:F0} yi hp={boss.hp:F0}{(careless ? " careless" : "")}");
                 try
                 {
                     yield return Duel(boss, player, st, float.MaxValue);
@@ -92,7 +96,8 @@ namespace NineSolsMemoryPractice
 
             /// <summary>
             /// Auto test "arenaduel" ("duels=N", 2 by default): real fights in the arena, deaths and respawns included,
-            /// then the player is handed back. Logs how long either fighter stood by a wall of the room.
+            /// then the player is handed back. Logs how long either fighter stood by a wall of the room. "yihp=N" keeps
+            /// Yi at that health with no potions left, "compare" leaves his low health caution out of every other fight.
             /// </summary>
             internal static IEnumerator Test()
             {
@@ -102,6 +107,9 @@ namespace NineSolsMemoryPractice
                 {
                     want = n;
                 }
+                var low = TestOnly.Split(',').Select(x => x.Trim()).FirstOrDefault(x => x.StartsWith("yihp="));
+                float keep = low != null && float.TryParse(low.Substring(5), out float k) ? k : 0f;
+                compare = TestOnly.Split(',').Any(x => x.Trim() == "compare");
                 Player.i.health.RemoveInvincible(Plugin.Instance.GetComponent<AutoTester>());
                 // Entered from the map, the entry is where a death comes back to; the auto test teleports without it
                 SingletonBehaviour<ApplicationCore>.Instance.lastSaveTeleportPoint = SceneEntryButtons.EntryPoints
@@ -115,6 +123,11 @@ namespace NineSolsMemoryPractice
                     if (instance.fighting && Current != null && Player.i != null)
                     {
                         fought += Time.deltaTime;
+                        if (keep > 0f && Current.mode != Mode.Dead)
+                        {
+                            Current.hp = keep;
+                            Current.potions = 0;
+                        }
                         byWall += NearWall(Player.i.transform.position) || NearWall(Current.transform.position) ? Time.deltaTime : 0f;
                     }
                     yield return null;
@@ -132,6 +145,7 @@ namespace NineSolsMemoryPractice
                 }
                 yield return new WaitForSecondsRealtime(2f);
                 testEase = false;
+                compare = careless = false;
                 Plugin.Log.LogInfo($"[Duel] ===== arena test: {instance.bouts} bouts, by a wall {byWall:F0}s of {fought:F0}s, pad off={!FakePlayer.Active} fighting={instance.fighting}");
             }
 

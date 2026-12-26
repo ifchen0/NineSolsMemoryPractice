@@ -154,7 +154,8 @@ namespace NineSolsMemoryPractice
         private void AnswerStepIn(float dx)
         {
             float r = YiRandom.Value;
-            if (r < 0.4f)
+            // Low on health the first hit is mostly left, for the parry
+            if (r < 0.4f - 0.25f * Caution)
             {
                 Think("answer the step in: hit first");
                 Face(dx);

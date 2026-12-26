@@ -200,7 +200,7 @@ namespace NineSolsMemoryPractice
                     // came back as a parry out of the counter's deflect, ahead of 神手玉's second counter)
                     r = Read.None;
                 }
-                else if (r == Read.Swing && free && dist < GuessParryRange && Reaches(dx) && (testGuess != 0 ? testGuess > 0 : YiRandom.Value < GuessParryRate))
+                else if (r == Read.Swing && free && dist < GuessParryRange && Reaches(dx) && (testGuess != 0 ? testGuess > 0 : YiRandom.Value < GuessParryRate + 0.25f * Caution))
                 {
                     Think("read the swing");
                     StartParry(dx);
@@ -467,7 +467,8 @@ namespace NineSolsMemoryPractice
                 case Read.Swing:
                 case Read.AirSwing:
                 case Read.Other:
-                    if (GuardPredicted(s, dx, (Guard.Parry, 0.4f), (Guard.RollThrough, 0.4f), (Guard.Jump, 0.2f)))
+                    // Low on health more is parried, for the chi
+                    if (GuardPredicted(s, dx, (Guard.Parry, 0.4f + 0.4f * Caution), (Guard.RollThrough, 0.4f), (Guard.Jump, 0.2f * (1f - Caution))))
                     {
                         break;
                     }
@@ -919,7 +920,7 @@ namespace NineSolsMemoryPractice
             puppet.MoveScale = 0f;
             puppet.Play("Parry_1");
             parryStart = Time.time;
-            parryRoll = testPick == "accurate" || testPick == "chain:roll" || YiRandom.Value < AccurateRate;
+            parryRoll = testPick == "accurate" || testPick == "careful:chi" || testPick == "chain:roll" || YiRandom.Value < AccurateRate;
         }
 
         /// <summary>Counts a hit taken into the current combo.</summary>

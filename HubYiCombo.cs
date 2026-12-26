@@ -128,9 +128,9 @@ namespace NineSolsMemoryPractice
 
         /// <summary>
         /// 0 from 80 % health up, 1 from half down: how far the health based behaviour has gone. It starts early
-        /// so most players see it before the boss falls.
+        /// so most players see it before the boss falls. Lower still the pressing gives way to care (Caution).
         /// </summary>
-        private float Pressure => Mathf.Clamp01((0.8f - hp / MaxHp) / 0.3f);
+        private float Pressure => Mathf.Clamp01((0.8f - hp / MaxHp) / 0.3f) * (1f - Caution);
 
         /// <summary>
         /// From Decide: now and then, from close enough, a pattern starts instead of a single move; which ones can
