@@ -1545,6 +1545,9 @@ namespace NineSolsMemoryPractice
 
         private void SetAttackDir()
         {
+            // The dealer keeps the direction against its own scale: set on the frame he turned, before the rig had,
+            // it came out reversed, and the hit pulled the player to him with its back turned (test K-08-turn)
+            puppet.ApplyFacing();
             foreach (var dd in GetComponentsInChildren<DamageDealer>(true))
             {
                 dd.GlobalAttackDir = puppet.Facing;

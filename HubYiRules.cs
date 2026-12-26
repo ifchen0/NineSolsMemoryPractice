@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -172,6 +173,13 @@ namespace NineSolsMemoryPractice
             yield return new Case { Id = "K-06-accurate-palm", Gap = 50f, NoPursue = true, Input = RecoilTimed(true, Read.GroundPalm), Watch = 1f, Check = r => Need((r.Has("PARRY accurate"), "no parry"), (r.Has("MARK out in 0.25-0.35"), "not out at its time")) };
             yield return new Case { Id = "K-06-late", Gap = 50f, NoPursue = true, Input = RecoilTimed(false, Read.Swing), Watch = 1f, Check = r => Need((r.Has("PARRY late"), "no parry"), (r.Between("PARRY late", "MARK out", "-> Parry"), "no parry out of the recoil")) };
             yield return new Case { Id = "K-06-late-palm", Gap = 50f, NoPursue = true, Input = RecoilTimed(false, Read.GroundPalm), Watch = 1f, Check = r => Need((r.Has("PARRY late"), "no parry"), (r.Has("MARK out in 0.5"), "not held to the end")) };
+            // A hit knocks the player away from him and turns it to him, also when he turned on the frame he swung: out of a
+            // roll through, at the player's back
+            yield return new Case { Id = "K-08-turn", Gap = 45f, NoPursue = true, Pick = "rollout:attack", Input = HitsKnock(true), Watch = 1f, Check = r => Need((r.Has("attack from behind"), "no attack out of the roll"), (r.PlayerHit, "not hit"), (r.Has("MARK knocked away"), "pulled towards him"), (r.Has("facing him"), "turned away from him")) };
+            yield return new Case { Id = "K-08-straight", Gap = 45f, NoPursue = true, Input = HitsKnock(false), Watch = 1f, Check = r => Need((r.PlayerHit, "not hit"), (r.Has("MARK knocked away"), "pulled towards him"), (r.Has("facing him"), "turned away from him")) };
+            // The same swing against a parry: it has to face him (the side was reversed with the knock back)
+            yield return new Case { Id = "K-09-facing", Gap = 45f, NoPursue = true, AutoParry = true, Pick = "rollout:attack", Input = ParriesTurned(true), Watch = 0.4f, Check = r => Need((r.Has("attack from behind"), "no attack out of the roll"), (r.Has("PARRIED"), "the parry facing him did not stop it"), (!r.PlayerHit, "hit")) };
+            yield return new Case { Id = "K-09-back", Gap = 45f, NoPursue = true, AutoParry = true, Pick = "rollout:attack", Input = ParriesTurned(false), Watch = 0.4f, Check = r => Need((r.Has("attack from behind"), "no attack out of the roll"), (r.PlayerHit, "parried with the back turned")) };
             // The charge kept through a parry goes on after the recoil
             yield return new Case { Id = "K-07-accurate", Gap = 60f, NoPursue = true, Input = KeptChargeTimed(true), Watch = 1f, Check = r => Need((r.Has("PARRY accurate"), "no parry"), (r.Has("charge kept after the parry"), "the charge lost"), (r.Has("MARK out in 0.25-0.35"), "not out at its time")) };
             yield return new Case { Id = "K-07-late", Gap = 60f, NoPursue = true, Input = KeptChargeTimed(false), Watch = 1f, Check = r => Need((r.Has("PARRY late"), "no parry"), (r.Has("charge kept after the parry"), "the charge lost"), (r.Has("MARK out in 0.5"), "not held to the end")) };
@@ -292,6 +300,53 @@ namespace NineSolsMemoryPractice
             {
                 yield return null;
             }
+        }
+
+        /// <summary>Yi's swing where he stands, or out of a roll through; which way the player goes, and faces.</summary>
+        private static Func<HubYi, Player, CaseRun, IEnumerator> HitsKnock(bool roll)
+        {
+            return (boss, player, run) => HitKnock(boss, player, roll);
+        }
+
+        private static IEnumerator HitKnock(HubYi boss, Player player, bool roll)
+        {
+            float dx = player.transform.position.x - boss.transform.position.x;
+            if (roll)
+            {
+                boss.RollThrough(dx);
+            }
+            else
+            {
+                boss.Combo(0f);
+            }
+            for (float t0 = Time.time; player.CurrentStateType != PlayerStateType.Hurt && Time.time - t0 < 1f; )
+            {
+                yield return null;
+            }
+            float side = Mathf.Sign(boss.transform.position.x - player.transform.position.x);
+            Rec($"MARK knocked {(player.Velocity.x * side < 0f ? "away" : "towards him")} at {player.Velocity.x:F0}, {((int)player.Facing * side > 0f ? "facing him" : "back turned")}");
+        }
+
+        /// <summary>Yi rolls to the player's back and swings; the player turns to him or not.</summary>
+        private static Func<HubYi, Player, CaseRun, IEnumerator> ParriesTurned(bool turns)
+        {
+            return (boss, player, run) => ParryTurned(boss, player, turns);
+        }
+
+        private static IEnumerator ParryTurned(HubYi boss, Player player, bool turns)
+        {
+            boss.RollThrough(player.transform.position.x - boss.transform.position.x);
+            for (float t0 = Time.time; boss.mode == Mode.Move && Time.time - t0 < 0.6f; )
+            {
+                yield return null;
+            }
+            if (turns)
+            {
+                FakePlayer.Stick(Mathf.Sign(boss.transform.position.x - player.transform.position.x));
+                yield return new WaitForSeconds(0.05f);
+                FakePlayer.Stick(0f);
+            }
+            yield return new WaitForSeconds(0.2f);
         }
 
         /// <summary>The same jump twice, the second with an air parry in it, and one more asked for in the same jump.</summary>

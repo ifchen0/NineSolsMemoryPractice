@@ -335,6 +335,12 @@ namespace NineSolsMemoryPractice
 
         private void LateUpdate()
         {
+            ApplyFacing();
+        }
+
+        /// <summary>Turns the rig to Facing now; else it turns at the end of the frame.</summary>
+        internal void ApplyFacing()
+        {
             if (Animator == null)
             {
                 return;

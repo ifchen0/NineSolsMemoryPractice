@@ -232,7 +232,7 @@ namespace NineSolsMemoryPractice
             }
             // His own choice: never the wait, the parry or the plain jumps of a roll out with no charge
             yield return new Case { Id = "A-65-free", Gap = 50f, NoPursue = true, Setup = ChargeHeldOn, Input = (b, p, r) => RollsBehindCharge(b, p, YiRandom.Range(0.05f, 0.45f)), Watch = 2f, Check = r => Need((r.Has("the charge out of the roll") || r.Has("kick out of the roll") || r.Has("attack from behind"), "none of the answers"), (!r.Has("space out of") && !r.Has("parry out of the roll") && !r.Has("jump back out") && !r.Has("jump over out"), "as with no charge"), (r.Has("attack from behind") || r.YiClean, "Yi hurt")) };
-            yield return new Case { Id = "A-65-attack", Gap = 50f, NoPursue = true, AutoParry = true, Pick = "rollout:attack", Setup = ChargeHeldOn, Input = (b, p, r) => RollsBehindCharge(b, p, 0.55f), Watch = 2f, Check = r => Need((r.Has("attack from behind"), "no attack"), (r.Has("PARRIED"), "the swing not parried"), (!r.YiClean, "the slash did not land")) };
+            yield return new Case { Id = "A-65-attack", Gap = 50f, NoPursue = true, AutoParry = true, Pick = "rollout:attack", Setup = ChargeHeldOn, Input = (b, p, r) => RollsBehindCharge(b, p, 0.55f, true), Watch = 2f, Check = r => Need((r.Has("attack from behind"), "no attack"), (r.Has("PARRIED"), "the swing not parried"), (!r.YiClean, "the slash did not land")) };
             yield return new Case { Id = "A-54", Gap = 60f, NoPursue = true, Pick = "letgo", Input = PushedOut, Watch = 1f, Check = r => Need((r.Has("MARK pushed"), "no swing"), (r.Has("lets the player go"), "not let go"), (!r.Between("-> Attack", "MARK pushed", "run in"), "ran in")) };
             // The charge full with the player just out of a swing's reach; coming up during the run in
             yield return new Case { Id = "A-55", Gap = 88f, NoPursue = true, Setup = ChargeHeld, Input = SwingsAtCharge, Watch = 2.2f, Check = r => Need((r.Has("for the full charge, a swing"), "did not stop"), (!r.Between("stops at", "MARK slash", "run in"), "ran in"), (r.YiClean, "Yi hurt")) };
@@ -293,12 +293,20 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>Yi rolls to the back of a player holding the full charge, let go this long after the roll.</summary>
-        private static IEnumerator RollsBehindCharge(HubYi boss, Player player, float after)
+        /// <param name="turns">The player turns to him as he comes out, as a parry has to face the swing.</param>
+        private static IEnumerator RollsBehindCharge(HubYi boss, Player player, float after, bool turns = false)
         {
             boss.RollThrough(player.transform.position.x - boss.transform.position.x);
             for (float t0 = Time.time; boss.mode == Mode.Move && Time.time - t0 < 0.6f; )
             {
                 yield return null;
+            }
+            if (turns)
+            {
+                FakePlayer.Stick(Mathf.Sign(boss.transform.position.x - player.transform.position.x));
+                yield return new WaitForSeconds(0.05f);
+                FakePlayer.Stick(0f);
+                after -= 0.05f;
             }
             // Turned to him before it is let go, wherever he is by then
             const float turn = 0.08f;
