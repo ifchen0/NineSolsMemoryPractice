@@ -62,6 +62,9 @@ namespace NineSolsMemoryPractice
             yield return new Case { Id = "A-63", Gap = 250f, YiChi = 2, Free = true, Jades = true, NoPursue = true, Setup = ChargeHeld, Input = SlashMark, Watch = 2.2f, Check = r => Need((r.Has("no wave at the charge"), "the wave not thought of"), (!r.Has("sword wave at the charge"), "a wave at the full charge"), (r.YiClean, "Yi hurt")) };
             yield return new Case { Id = "A-63-late", Gap = 250f, YiChi = 2, Free = true, Jades = true, NoPursue = true, Pick = "latewave", Setup = ChargeHeld, Input = SlashMark, Watch = 2.2f, Check = r => Need((r.Has("sword wave at the charge"), "no wave")) };
             yield return new Case { Id = "A-63-early", Gap = 215f, YiChi = 2, Jades = true, NoPursue = true, Input = WavesAtGlow, Watch = 3.5f, Check = r => Need((r.Has("sword wave at the charge"), "no wave"), (r.PlayerHit, "player not hit"), (r.YiClean, "Yi hurt")) };
+            // An arrow shot as he decides: answered, no charge begun into it; and the control, which begins one
+            yield return new Case { Id = "A-64", Gap = 330f, Weapon = Bow.Exploding, Free = true, NoPotion = true, Input = DecidesAtArrow, Watch = 1.2f, Check = r => Need((r.Has("MARK decides"), "no arrow seen"), (!r.Between("MARK decides", "guard vs Arrow", "-> ChargeUp"), "a charge begun into the arrow"), (r.Has("guard vs Arrow"), "the arrow not answered"), (!r.Has("HURT [effect]"), "hit by the arrow")) };
+            yield return new Case { Id = "A-64-blind", Gap = 330f, Weapon = Bow.Exploding, Free = true, NoPotion = true, Pick = "arrowblind", Input = DecidesAtArrow, Watch = 1.2f, Check = r => Need((r.Has("MARK decides"), "no arrow seen"), (r.Between("MARK decides", "guard vs Arrow", "-> ChargeUp"), "no charge begun")) };
             // A jump in with the chi for the palm, and the air palm out of it
             yield return new Case { Id = "A-40", Gap = 150f, PlayerChi = true, Pick = "jumppalm", Move = "FwdFooAir", Check = r => Need((r.Has("the jump in"), "jump in not read"), (!r.Has("parry the jump in"), "parried a jump that may palm"), (!r.Stuck, "talisman stuck")) };
             // A charge held within a run of the slash's reach: got away from, then the drink
@@ -74,6 +77,25 @@ namespace NineSolsMemoryPractice
                 yield return new Case { Id = swap ? "G-06-swap" : "G-06", Gap = 330f, YiHp = 0.45f, Free = true, Weapon = Bow.Homing, Setup = HomingChases(swap), Input = UntilHomingGone, Watch = 4.5f, Check = r => Need((r.Has("a homing arrow is out"), "the arrow not minded"), (!r.Between("NOTE chased", "MARK arrows gone", "-> Heal"), "drank with the arrow out"), (r.Between("MARK arrows gone", "no such event", "drink at"), "no drink after the arrow")) };
             }
             yield return new Case { Id = "G-07", Gap = 330f, YiHp = 0.45f, NoPotion = true, Pick = "shield", Free = true, Weapon = Bow.Homing, Setup = HomingChases(true), Input = UntilHomingGone, Watch = 0.5f, Check = r => Need((r.Has("a homing arrow is out"), "the arrow not minded"), (!r.Between("NOTE chased", "MARK arrows gone", "-> Shield"), "raised the shield with the arrow out")) };
+        }
+
+        /// <summary>The player, away for a while, shoots; Yi has to decide on the frame he sees it.</summary>
+        private static IEnumerator DecidesAtArrow(HubYi boss, Player player, CaseRun run)
+        {
+            boss.idleFor = 999f;
+            yield return new WaitForSeconds(KeepAwayTime + 0.1f);
+            boss.StartCoroutine(PlayerMoveMeter.Perform("Arrow"));
+            float t0 = Time.time;
+            while (boss.seen != Read.Arrow && Time.time - t0 < 1f)
+            {
+                yield return null;
+            }
+            if (boss.seen == Read.Arrow)
+            {
+                Rec("MARK decides");
+                boss.idleFor = 0f;
+            }
+            yield return new WaitForSeconds(1f);
         }
 
         /// <summary>Yi's stance with its time over early, the player's full charge let go 1.2 s into it.</summary>

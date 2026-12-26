@@ -1132,8 +1132,9 @@ namespace NineSolsMemoryPractice
                 return;
             }
             var ps = Player.i != null ? Player.i.CurrentStateType : PlayerStateType.Normal;
-            // A detonation seen but not yet acted on (the reaction time): nothing else is started meanwhile
-            if (seen == Read.Detonate)
+            // A detonation or an arrow seen but not yet acted on (the reaction time): nothing else is started meanwhile.
+            // A charge begun then held him in its swing until the arrow was there (bot fights 2026-12-26: hit 5 of 5)
+            if (seen == Read.Detonate || (seen == Read.Arrow && testPick != "arrowblind"))
             {
                 ToIdle(Mathf.Max(0.02f, seenAt - Time.time));
                 return;
