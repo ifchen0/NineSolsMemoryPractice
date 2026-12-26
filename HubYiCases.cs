@@ -443,7 +443,14 @@ namespace NineSolsMemoryPractice
                         }
                         arrowsOut = c.Weapon != Bow.None;
                         boss.ExpirePlayerFoo();
-                        FakePlayer.Set(B.Foo, false);
+                        // A button the last case left down went on into the next (D-29's charge into L-01 to L-03)
+                        bool charged = FakePlayer.IsDown(B.Attack);
+                        FakePlayer.ReleaseAll();
+                        if (charged)
+                        {
+                            // The slash of the charge let go starts some frames later; over before he is put back
+                            yield return new WaitForSeconds(0.2f);
+                        }
                         float w = Time.time;
                         while ((player.CurrentStateType != PlayerStateType.Normal || boss.FooPending || boss.mode != Mode.Idle) && Time.time - w < 4f)
                         {

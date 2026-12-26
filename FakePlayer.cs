@@ -104,8 +104,7 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
-            pad.Down.Clear();
-            pad.StickX = pad.StickY = 0f;
+            ReleaseAll();
             if (Player.i != null)
             {
                 Player.i.playerInput.SetDevice(oldDevice);
@@ -120,6 +119,16 @@ namespace NineSolsMemoryPractice
             InputManager.Enabled = Application.isFocused;
             pad = null;
             Plugin.Log.LogInfo("[FakePlayer] pad detached");
+        }
+
+        /// <summary>Every button and the stick let go.</summary>
+        internal static void ReleaseAll()
+        {
+            if (pad != null)
+            {
+                pad.Down.Clear();
+                pad.StickX = pad.StickY = 0f;
+            }
         }
 
         internal static void Set(Button b, bool down)
