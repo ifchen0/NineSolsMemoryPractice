@@ -155,6 +155,7 @@ namespace NineSolsMemoryPractice
             airAction = null;
             segment = null;
             queue.Clear();
+            ResetLanding();
             puppet.MoveScale = 0f;
             SetMode(Mode.Air);
         }
@@ -391,6 +392,10 @@ namespace NineSolsMemoryPractice
             transform.position = pos;
             AirAnimation();
             AirActCheck();
+            if (segment == null)
+            {
+                LooksAtLanding();
+            }
         }
 
         /// <summary>As PlayerNormalState in the air: Fall unless the jump, air jump or fall loop is playing.</summary>
@@ -612,9 +617,9 @@ namespace NineSolsMemoryPractice
             }
             ToIdle(plan != null ? plan.After : 0.3f, airMoveX != 0 ? "FallToGround_Forward" : "FallToGround");
             // In a rhythm pattern the landing is a beat of its own
-            if (!InPattern)
+            if (!InPattern && !GuardsLanding(false) && !LeavesFree("as he lands"))
             {
-                LeavesFree("as he lands");
+                GuardsLanding(true);
             }
         }
 
