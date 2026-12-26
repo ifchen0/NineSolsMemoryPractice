@@ -34,8 +34,6 @@ namespace NineSolsMemoryPractice
         /// <summary>The parry goes up this long before the next swing can hit, somewhere in between.</summary>
         private const float ChainLeadMin = 0.05f, ChainLeadMax = 0.2f;
 
-        /// <summary>PlayerParryState: a roll out of an accurate parry's deflect (0.5 s) from its CanMove event on.</summary>
-        private const float DeflectRollAt = 0.25f;
 
         /// <summary>A swing coming sooner than this cannot be rolled from: the roll takes a moment to turn invincible.</summary>
         private const float ChainRollWait = 0.3f;
@@ -98,7 +96,7 @@ namespace NineSolsMemoryPractice
             else if (forced ? testPick == "chain:roll" : r < parry + roll)
             {
                 chainPlan = ChainPlan.Roll;
-                chainAt = DeflectRollAt;
+                chainAt = DeflectMoveAt;
             }
             return chainPlan != ChainPlan.None;
         }

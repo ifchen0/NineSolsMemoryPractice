@@ -163,13 +163,14 @@ namespace NineSolsMemoryPractice
                 hurtVel = 0f;
                 Face(side);
                 float parryAt = soonestEta - HomingParryLead;
-                StartAir(new AirPlan { Name = "AirParry", Steer = Steer.None, Hold = 0.4f, Act = AirAct.Parry, ActAt = Mathf.Max(0.02f, parryAt) });
+                // A tap: he falls on through the parry, and the ground's own parry is there again once he is down
+                StartAir(new AirPlan { Name = "AirParry", Steer = Steer.None, Hold = 0f, Act = AirAct.Parry, ActAt = Mathf.Max(0.02f, parryAt) });
                 if (parryAt <= 0f)
                 {
                     // Inside the lead already (seen out of a parry's deflect, test A-28-rapid: 0.03 s left): the
                     // parry goes up with the jump, in this frame; a frame later the jump had dropped the guard
                     acted = true;
-                    StartSegment("AirParry");
+                    AirParry();
                 }
                 return;
             }
@@ -179,11 +180,11 @@ namespace NineSolsMemoryPractice
             }
             if (Airborne)
             {
-                if (mode == Mode.Air && segment == null && airAction == null)
+                if (mode == Mode.Air && segment == null && airAction == null && AirParryReady)
                 {
                     Think($"air parry the homing arrow ({soonestEta:F2}s off)");
                     Face(side);
-                    StartSegment("AirParry");
+                    AirParry();
                 }
                 return;
             }
@@ -233,7 +234,7 @@ namespace NineSolsMemoryPractice
         /// <summary>On the ground, free to parry a homing arrow.</summary>
         private bool HomingParryFree => mode == Mode.Idle || mode == Mode.Approach || mode == Mode.Space || mode == Mode.Parry
             // A parry's own deflect is parried out of at once, as the player parries again from it
-            || (mode == Mode.Hurt && lie == Lie.None && (modeTime >= HurtCancelAt || (hurtAnim != null && hurtAnim.StartsWith("ParryDeflect"))));
+            || (mode == Mode.Hurt && lie == Lie.None && (modeTime >= HurtCancelAt || InDeflect));
 
         /// <summary>Another arrow coming from the other side soon after the first.</summary>
         private static bool Crossfire(List<(float eta, float side)> etas, float firstEta, float firstSide)

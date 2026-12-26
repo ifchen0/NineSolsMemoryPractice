@@ -81,12 +81,12 @@ namespace NineSolsMemoryPractice
 
         /// <summary>
         /// A roll away from the palm the player may throw now (it has the chi and is in reach): through the player
-        /// up close, else back. More often at full strength; a roll on cooldown at full strength is not there.
+        /// up close, else back. More often at full strength; a roll on its cooldown is not there.
         /// </summary>
         private bool DodgesPalm(float dx, string why, bool mixed = false)
         {
             float dist = Mathf.Abs(dx);
-            if (Airborne || !PalmPossible(dist) || (Ease <= 0f && !RollCooled) || (testPick != "palmdodge" && YiRandom.Value >= Mathf.Lerp(0.85f, 0.5f, Ease)))
+            if (Airborne || !PalmPossible(dist) || !RollCooled || (testPick != "palmdodge" && YiRandom.Value >= Mathf.Lerp(0.85f, 0.5f, Ease)))
             {
                 return false;
             }
@@ -237,6 +237,14 @@ namespace NineSolsMemoryPractice
         /// </summary>
         private Guard PickGuard(Threat th, float dx, params (Guard g, float w)[] table)
         {
+            if (!RollCooled)
+            {
+                table = Array.FindAll(table, e => e.g != Guard.RollThrough && e.g != Guard.RollBack);
+                if (table.Length == 0)
+                {
+                    table = new[] { (Guard.Jump, 1f) };
+                }
+            }
             float total = 0f;
             foreach (var e in table)
             {
@@ -329,7 +337,7 @@ namespace NineSolsMemoryPractice
                 return true;
             }
             // A homing arrow follows a roll back (test I-05: hit as the roll ended)
-            if (!(s == Read.Arrow && shotParriable) && Retreats(0.2f) && GuardHit(Guard.RollBack, th, dx) < 0f)
+            if (!(s == Read.Arrow && shotParriable) && RollCooled && Retreats(0.2f) && GuardHit(Guard.RollBack, th, dx) < 0f)
             {
                 BackOff(dx, $"the {s}", s == Read.Swing || s == Read.AirSwing || s == Read.Other || s == Read.GroundPalm || s == Read.AirPalm);
                 return true;

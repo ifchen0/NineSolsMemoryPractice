@@ -123,7 +123,7 @@ namespace NineSolsMemoryPractice
         private const float MoveRollGap = 3f;
         private float lastMoveRollAt = -99f;
         // At full strength the player's own rule instead: the roll cooldown (cleared on landing)
-        private bool MoveRollReady => Ease <= 0f ? RollCooled : Time.time - lastMoveRollAt >= MoveRollGap;
+        private bool MoveRollReady => RollCooled && (Ease <= 0f || Time.time - lastMoveRollAt >= MoveRollGap);
         private void MoveRolled() => lastMoveRollAt = Time.time;
 
         /// <summary>
@@ -294,13 +294,13 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>The time from a beat's start to its hit, for a hit that has this far to go (as CloseIn goes).</summary>
-        private static float LeadFor(float gap)
+        private float LeadFor(float gap)
         {
             if (gap <= SwingReach)
             {
                 return SwingLead;
             }
-            if (gap < DashAttackMin)
+            if (gap < DashAttackMin || (gap <= DashAttackMax && !RollCooled))
             {
                 return RunStartLead + (gap - SwingStand - 5f) / RunSpeed + SwingLead;
             }
@@ -341,7 +341,7 @@ namespace NineSolsMemoryPractice
             }
             // Into a charge that is full before the swing lands; or after a player who blocked the last one
             float dx = p.transform.position.x - x;
-            if (gap < DashAttackMin ? ChargeBeatsRun(gap, dx, SwingStand + 5f) : gap < ChargeSafe && !HoldFull && ChargeWins(gap))
+            if (gap < DashAttackMin || (gap <= DashAttackMax && !RollCooled) ? ChargeBeatsRun(gap, dx, SwingStand + 5f) : gap < ChargeSafe && !HoldFull && ChargeWins(gap))
             {
                 StopsSwings(Mathf.Abs(dx), dx);
                 return true;
@@ -374,6 +374,12 @@ namespace NineSolsMemoryPractice
                 Think($"swings dropped at full strength: player at {gap:F0}");
                 queue.Clear();
                 ToIdle(Rhythm());
+                return true;
+            }
+            if (gap <= DashAttackMax && !RollCooled)
+            {
+                Think($"run in {gap:F0} for {queue.Peek()}, no roll for {yiRollReadyAt - Time.time:F2}s more");
+                StartApproach(SwingStand + 5f, Then.Queue);
                 return true;
             }
             if (gap <= DashAttackMax)
@@ -575,6 +581,11 @@ namespace NineSolsMemoryPractice
             {
                 // A dash away from the player, turning back to it at the end; not counted as a roll to get about,
                 // so the chase after it can still dash in
+                if (!RollCooled)
+                {
+                    StartAir(new AirPlan { Name = "JumpBack", Steer = Steer.Away, AirJumpAt = 0.3f, FaceBack = true, After = 0f });
+                    return;
+                }
                 puppet.Facing = target > transform.position.x ? -1 : 1;
                 StartMove("Dash", 1f, 0f, true);
                 return;

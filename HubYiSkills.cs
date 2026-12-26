@@ -206,7 +206,7 @@ namespace NineSolsMemoryPractice
         {
             Think($"drop the counter stance and roll: {why}");
             ToIdle(0f);
-            if (GuardPredicted(Read.Arrow, dx, (Guard.RollThrough, 1f)))
+            if (GuardPredicted(Read.Arrow, dx, (Guard.RollThrough, 1f), (Guard.RollBack, 0.5f), (Guard.Jump, 0.3f)))
             {
                 return;
             }
@@ -344,6 +344,7 @@ namespace NineSolsMemoryPractice
         {
             PlayRouter(accurateRouter, data);
             GainChi(CounterChi);
+            ResetJumpAndDash();
             var player = Player.i;
             // An arrow countered from afar is answered as a swing is: the counter injury and 奉還玉 reach the
             // shooter too (only what cannot be blocked, the talisman and blasts, goes past the counter)

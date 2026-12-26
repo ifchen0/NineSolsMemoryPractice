@@ -205,7 +205,7 @@ namespace NineSolsMemoryPractice
                     Think("read the swing");
                     StartParry(dx);
                 }
-                else if (r == Read.GroundPalm && free && dist < GuessPalmRange && Reaches(dx) && (testGuess != 0 ? testGuess > 0 : YiRandom.Value < GuessPalmRate))
+                else if (r == Read.GroundPalm && free && RollCooled && dist < GuessPalmRange && Reaches(dx) && (testGuess != 0 ? testGuess > 0 : YiRandom.Value < GuessPalmRate))
                 {
                     Think("read the palm");
                     RollThrough(dx);
@@ -422,6 +422,23 @@ namespace NineSolsMemoryPractice
                 {
                     return false;
                 }
+                if (OnlyParryYet)
+                {
+                    // The charge kept through it: only a new hit is worth another parry, not the one just met
+                    var next = guardOff ? null : ThreatNow();
+                    if (chargeKept && (next == null || FirstHit(next, t => new Vector2(transform.position.x, groundY), -1f, -1f, -1f, -1f, false, GuardMargin) < 0f))
+                    {
+                        return true;
+                    }
+                    // The rest waits for the recoil's end
+                    bool stops = (s == Read.Swing || s == Read.AirSwing || s == Read.DashIn || s == Read.Other || (s == Read.Arrow && shotParriable)) && Mathf.Abs(dx) < 110f;
+                    if (stops)
+                    {
+                        Think("parry out of the recoil");
+                        WakeParry(dx, false);
+                    }
+                    return stops;
+                }
                 if (s == Read.Detonate)
                 {
                     // The palm that stuck it left the boss hurt: a parry does nothing against the blast
@@ -488,7 +505,7 @@ namespace NineSolsMemoryPractice
                     else
                     {
                         Think($"roll through the {s}");
-                        RollThrough(dx);
+                        RollThrough(dx, true);
                     }
                     break;
                 case Read.DashIn:
@@ -507,7 +524,7 @@ namespace NineSolsMemoryPractice
                     else if (r < 0.56f || palmNext)
                     {
                         Think($"roll through the dash in{(palmNext ? " (a palm may follow)" : "")}");
-                        RollThrough(dx);
+                        RollThrough(dx, !palmNext);
                     }
                     else
                     {
@@ -542,7 +559,7 @@ namespace NineSolsMemoryPractice
                     {
                         // The player walks while charging, so rolling back buys nothing: once at most, else
                         // into the break band, or a short wait for the release
-                        if (dist < OutrangeFrom && !RetreatedRecently)
+                        if (dist < OutrangeFrom && RollCooled && !RetreatedRecently)
                         {
                             BackOff(dx, "the charge", false);
                         }
@@ -588,7 +605,7 @@ namespace NineSolsMemoryPractice
                         BackOff(dx, "the jump in", false);
                         punishLandingUntil = Time.time + 1.2f;
                     }
-                    else if (!forceMeet && !Trades && PlayerPalmLikely(Player.i))
+                    else if (!forceMeet && !Trades && RollCooled && PlayerPalmLikely(Player.i))
                     {
                         // Low on health: a jump from a player with full chi, likely to turn into the air palm, is
                         // not met in the air (the palm would be traded for the slash); rolled under instead
@@ -659,8 +676,14 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>A roll at the player that ends past it: the roll's invincibility carries through the attack.</summary>
-        private void RollThrough(float dx)
+        /// <param name="parriable">With the roll on its cooldown and nothing predicted: a parry may stop what comes.</param>
+        private void RollThrough(float dx, bool parriable = false)
         {
+            if (!RollCooled)
+            {
+                WithoutRoll(dx, parriable);
+                return;
+            }
             Face(dx);
             // The recorded roll covers 102, the DashRoll part 81 of it; kept near its own length (0.8-1.1), so
             // from further than about 45 it ends short of the player and attacks forward instead
@@ -715,8 +738,24 @@ namespace NineSolsMemoryPractice
                 StartParry(dx);
                 return;
             }
+            if (!RollCooled)
+            {
+                // From a hit on its way, a guard that needs no roll; else the jump, or on foot with a talisman on him
+                var hit = guardOff ? null : ThreatNow();
+                if (hit != null && GuardHit(Guard.Stay, hit, dx) >= 0f)
+                {
+                    WithoutRoll(dx, false);
+                    return;
+                }
+                if (TalismanOnMe)
+                {
+                    StartSpace(dx, $"from {why}, no roll");
+                    Step(back, StepMax);
+                    return;
+                }
+            }
             // With the player's talisman on him, he stays on the ground, where he can roll from its blast
-            if (mayJump && !TalismanOnMe && YiRandom.Value < 0.5f)
+            if (!RollCooled || (mayJump && !TalismanOnMe && YiRandom.Value < 0.5f))
             {
                 Think($"jump back from {why}");
                 StartAir(new AirPlan { Name = "JumpBack", Steer = Steer.Away, AirJumpAt = 0.3f, FaceBack = true, After = 0.15f });
@@ -782,7 +821,7 @@ namespace NineSolsMemoryPractice
                 // The planned slash stays: once the parry is over it comes at once
                 Think($"air parry the {s} on the way to meet the jump");
                 Face(dx);
-                StartSegment("AirParry");
+                AirParry();
                 return;
             }
             float r = YiRandom.Value;
@@ -808,6 +847,10 @@ namespace NineSolsMemoryPractice
                 }
                 r = Mathf.Max(r, rollRate);
             }
+            else if (!AirParryReady)
+            {
+                r = 0f;
+            }
             acted = true;
             if (r < rollRate)
             {
@@ -819,7 +862,7 @@ namespace NineSolsMemoryPractice
             {
                 Think($"air parry the {s}");
                 Face(dx);
-                StartSegment("AirParry");
+                acted = AirParry();
             }
             else
             {
@@ -896,7 +939,7 @@ namespace NineSolsMemoryPractice
                 Think($"escape over {why}");
                 StartAir(new AirPlan { Name = "JumpOver", Steer = Steer.Over, AirJumpAt = 0.35f, FaceBack = true, After = 0.15f });
             }
-            else if (r < 0.45f)
+            else if (r < 0.45f || !RollCooled)
             {
                 Think($"escape jump back {why}");
                 StartAir(new AirPlan { Name = "JumpBack", Steer = Steer.Away, AirJumpAt = 0.3f, FaceBack = true, After = 0.15f });

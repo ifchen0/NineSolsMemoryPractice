@@ -154,6 +154,7 @@ namespace NineSolsMemoryPractice
             acted = false;
             airAction = null;
             segment = null;
+            moveHash = 0;
             queue.Clear();
             ResetLanding();
             puppet.MoveScale = 0f;
@@ -401,6 +402,10 @@ namespace NineSolsMemoryPractice
         /// <summary>As PlayerNormalState in the air: Fall unless the jump, air jump or fall loop is playing.</summary>
         private void AirAnimation()
         {
+            if (StepAirParry())
+            {
+                return;
+            }
             if (airAction != null)
             {
                 if (puppet.StateDone(airAction) || !puppet.Animator.GetCurrentAnimatorStateInfo(0).IsName(airAction))
@@ -466,7 +471,8 @@ namespace NineSolsMemoryPractice
             {
                 go = false;
             }
-            if (!go)
+            // The roll waits for its cooldown, the parry too
+            if (!go || (plan.Act == AirAct.Dash && (!RollCooled || airRolled)) || (plan.Act == AirAct.Parry && !AirParryReady))
             {
                 return;
             }
@@ -488,7 +494,7 @@ namespace NineSolsMemoryPractice
                     break;
                 case AirAct.Parry:
                     Face(dx);
-                    StartSegment("AirParry");
+                    AirParry();
                     break;
                 case AirAct.Charge:
                     Face(dx);
@@ -528,6 +534,15 @@ namespace NineSolsMemoryPractice
             if (c == null)
             {
                 return;
+            }
+            if (name == "AirDash")
+            {
+                if (!RollCooled || airRolled)
+                {
+                    Think($"no air roll{(airRolled ? " left" : $" for {yiRollReadyAt - Time.time:F2}s more")}");
+                    return;
+                }
+                yiRollReadyAt = Time.time + RollCooldown;
             }
             segment = c;
             segmentName = name;
@@ -570,11 +585,6 @@ namespace NineSolsMemoryPractice
             {
                 moveHash = c.H[i];
                 puppet.Animator.Play(moveHash, 0, 0f);
-                if (moveHash == ParryAirHash)
-                {
-                    parryStart = Time.time;
-                    parryRoll = null;
-                }
             }
             if (segmentTime >= c.Length)
             {
@@ -604,8 +614,7 @@ namespace NineSolsMemoryPractice
             vel = Vector2.zero;
             // The player's landing sound is not in the landing clip; its own player needs a script the copy lacks
             PlaySfx("Player_SFX_Land");
-            // Player.ResetJumpAndDash: the landing clears the roll cooldown
-            yiRollReadyAt = 0f;
+            ResetJumpAndDash();
             if (BlitzLanded())
             {
                 return;

@@ -16,9 +16,9 @@ namespace NineSolsMemoryPractice
         private const float SpaceAnswer = 75f;
         private const float StepMin = 0.12f;
         private const float StepMax = 0.35f;
-        // After a parry the counter starts this soon (the user's own: 0.23-0.26 s)
-        private const float CounterAfterMin = 0.2f;
-        private const float CounterAfterMax = 0.3f;
+        // After an accurate parry the counter starts this soon, not before the deflect lets it (DeflectMoveAt)
+        private const float CounterAfterMin = 0.25f;
+        private const float CounterAfterMax = 0.35f;
         // After a late one not before its deflect is over, as the player (PlayerParryState: Done at 0.5 s)
         private const float LateCounterAfter = 0.5f;
         // A late parry is countered too this often

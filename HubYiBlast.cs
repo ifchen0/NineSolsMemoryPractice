@@ -76,7 +76,7 @@ namespace NineSolsMemoryPractice
                 return false;
             }
             float t = modeTime - hurtAnimAt;
-            bool rolls = RollCooled && (Airborne ? !airRolled && t >= HurtAirRollAt : t >= HurtRollAt);
+            bool rolls = RollCooled && (Airborne ? !airRolled && t >= HurtAirRollAt : t >= (InDeflect ? DeflectOutAt : HurtRollAt));
             bool palms = !rolls && !Airborne && CanFoo && hurtAnim == "HurtNotMove" && t >= HurtPalmAt && yiRollReadyAt - Time.time > RollSoon;
             if (!rolls && !palms)
             {

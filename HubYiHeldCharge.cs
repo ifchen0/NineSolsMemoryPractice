@@ -33,7 +33,7 @@ namespace NineSolsMemoryPractice
             return true;
         }
 
-        /// <summary>The parry with the charge kept is over: full again, waiting for its moment.</summary>
+        /// <summary>The parry with the charge kept is over, and its recoil if it met something: full again, waiting for its moment.</summary>
         private bool ResumeKeptCharge()
         {
             if (!chargeKept)

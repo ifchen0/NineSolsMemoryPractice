@@ -681,7 +681,7 @@ namespace NineSolsMemoryPractice
                         {
                             r = 1f;
                         }
-                        if (dist < LieNear && r < LieGuessRoll)
+                        if (dist < LieNear && r < LieGuessRoll && RollCooled)
                         {
                             RollOutOfLie(dx, "");
                             return true;
@@ -696,7 +696,7 @@ namespace NineSolsMemoryPractice
                     // Staying down: a player coming close gets him up, or rolled away from
                     if (lieChosen && Mathf.Abs(dx) < LieNear)
                     {
-                        if (YiRandom.Value < LieGuessRoll)
+                        if (YiRandom.Value < LieGuessRoll && RollCooled)
                         {
                             RollOutOfLie(dx, ", the player came close");
                         }
@@ -864,23 +864,32 @@ namespace NineSolsMemoryPractice
                 RecoverOnParry(dmg);
             }
             GainChi();
+            ResetJumpAndDash();
+            deflectLate = !accurate;
             Rec(accurate ? "PARRY accurate" : "PARRY late");
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} PARRY {(accurate ? "accurate" : "late")} after {Time.time - parryStart:F3}s hp={hp:F0} internal={internalInjury:F0} in {ModeName}");
             if (mode == Mode.Move || mode == Mode.Air)
             {
                 return;
             }
-            // A parry made keeping the charge: no recoil, the full charge is the counter
-            if (ResumeKeptCharge())
+            // A parry made keeping the charge: the full charge is the counter, once the recoil is over (StepKeptCharge)
+            bool kept = chargeKept;
+            if (kept)
             {
-                return;
+                counterNext = false;
+                chainPlan = ChainPlan.None;
             }
             // An arrow parried from afar: the shooter is out of the counter's reach
-            if (!FromAfar(data.dealer))
+            else if (!FromAfar(data.dealer))
             {
                 PlanCounter(accurate);
             }
             KnockBack(120f, 0f, "ParryDeflect_" + YiRandom.Range(0, 3));
+            if (kept)
+            {
+                chargeKept = true;
+                ChargeFx(false, true);
+            }
             // PlayerParryState plays the slide back sound when the parry pushes the player along the ground
             if (!Airborne)
             {
@@ -1334,6 +1343,7 @@ namespace NineSolsMemoryPractice
             var p = Player.i;
             float dx = p != null ? p.transform.position.x - transform.position.x : puppet.Facing;
             Face(dx);
+            yiRollReadyAt = 0f;
             switch (what)
             {
                 case "Run":
@@ -1480,6 +1490,12 @@ namespace NineSolsMemoryPractice
                 Combo(YiRandom.Value);
                 return;
             }
+            if (!RollCooled)
+            {
+                Think($"run in from {dist:F0}, no roll for {yiRollReadyAt - Time.time:F2}s more");
+                StartApproach(ComboRange, Then.Combo);
+                return;
+            }
             StartMove("DashAttack", Mathf.Clamp((dist - SwingStand) / DashAttackDistance, MoveScaleMin, MoveScaleMax), 0.5f);
             // The dash attack is Attack1 out of a roll, so the combo can go on
             float r = YiRandom.Value;
@@ -1538,15 +1554,27 @@ namespace NineSolsMemoryPractice
         /// Plays a move recorded from the real player: position and animator states follow the recording,
         /// mirrored to the boss's facing, its distance scaled by xScale. Hit boxes come from the clips.
         /// </summary>
-        private void StartMove(string name, float xScale, float after, bool faceBack = false)
+        /// <returns>False when it did not start: a roll still on its cooldown (WithoutRoll answers instead).</returns>
+        private bool StartMove(string name, float xScale, float after, bool faceBack = false)
         {
+            bool roll = IsRoll(name);
+            if (roll && !RollCooled)
+            {
+                WithoutRoll(Player.i != null ? Player.i.transform.position.x - transform.position.x : puppet.Facing, false);
+                return false;
+            }
             string asked = name;
             name = DashAttackWhileHolding(name);
             var c = GetCurve(name);
             if (c == null)
             {
                 ToIdle(0.5f);
-                return;
+                return false;
+            }
+            if (roll)
+            {
+                // From the roll's start, a roll out of another move too
+                yiRollReadyAt = Time.time + RollCooldown;
             }
             curve = c;
             move = name;
@@ -1566,6 +1594,7 @@ namespace NineSolsMemoryPractice
             AfterDashForHold(asked);
             StepMove();
             DodgesFromStart(c);
+            return true;
         }
 
         private void StepMove()
@@ -1623,8 +1652,8 @@ namespace NineSolsMemoryPractice
                     }
                     else
                     {
-                        Think($"{next.Move} would hit in {nextHit - Time.time:F2}s, past a parry: roll out of the roll");
-                        RollThrough(pdx);
+                        Think($"{next.Move} would hit in {nextHit - Time.time:F2}s, past a parry: over it out of the roll");
+                        DoGuard(PickGuard(next, pdx, (Guard.Jump, 1f), (Guard.Parry, 0f)), pdx, next.Move.ToString());
                     }
                     return;
                 }
@@ -2072,6 +2101,10 @@ namespace NineSolsMemoryPractice
                     break;
                 case Mode.Hurt:
                     {
+                        if (StepKeptCharge())
+                        {
+                            break;
+                        }
                         // 神手玉: the counter's deflect goes back into the counter window
                         if (MultiCounterCheck(player, dx))
                         {
@@ -2124,6 +2157,10 @@ namespace NineSolsMemoryPractice
                             break;
                         }
                         if (LeavesBlast())
+                        {
+                            break;
+                        }
+                        if (chargeKept)
                         {
                             break;
                         }

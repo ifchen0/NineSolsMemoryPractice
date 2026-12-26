@@ -40,7 +40,6 @@ namespace NineSolsMemoryPractice
         // ---- the roll cooldown ----
 
         private float yiRollReadyAt;
-        private bool wasInRoll;
         private float rollCooldown = -1f;
 
         private float RollCooldown
@@ -108,17 +107,16 @@ namespace NineSolsMemoryPractice
 
         internal string BlitzState => blitzOn ? $"blitz {blitzMoves}{blitzLast}" : Holding ? $"hold {holdT:F2}" : "";
 
-        /// <summary>Every frame: the held charge grows (twice in a roll), its glow follows; the roll cooldown starts at each roll.</summary>
+        /// <summary>Every frame: the held charge grows (twice in a roll), its glow follows.</summary>
         private void BlitzUpdate(float dt)
         {
             bool inRoll = (mode == Mode.Move || mode == Mode.Air) && puppet.Animator.GetCurrentAnimatorStateInfo(0).IsName("DashRoll");
-            if (inRoll && !wasInRoll)
-            {
-                yiRollReadyAt = Time.time + RollCooldown;
-            }
-            wasInRoll = inRoll;
             airRolled &= Airborne;
             airPalmed &= Airborne;
+            if (!Airborne && mode != Mode.Air)
+            {
+                airParryReadyAt = 0f;
+            }
             var pl = Player.i;
             if (pl != null)
             {
