@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using B = NineSolsMemoryPractice.FakePlayer.Button;
 
 namespace NineSolsMemoryPractice
 {
@@ -66,6 +67,39 @@ namespace NineSolsMemoryPractice
             return PickWeighted(ways);
         }
 
+        // Behind a player whose charge is full, or is by the end of a parried swing's stagger. The swing was parried, which keeps the charge,
+        // and the slash hit the stagger (56 bot fights 2026-12-26: 39 of 53 parried, 9 slashed; with no charge 0 of 344).
+        // Off the ground instead, not a wait or a parry (test A-37); the attack stays as a share, so that it is no rule
+        private const float FullOverWeight = 3f, FullClearWeight = 3f, FullKickWeight = 1.5f, FullAttackShare = 0.25f;
+
+        /// <summary>Full this soon counts. Not ChargeWins, which asks only which of the two hits is first: here it is the parry that loses.</summary>
+        private const float FullSoon = 0.3f;
+
+        private static bool FullChargeAhead => ChargePickFree && ChargeShows(Player.i) && ChargeFullIn(Player.i) <= FullSoon;
+
+        /// <summary>What to do out of a roll through next to a full charge.</summary>
+        private string PickRollOutAtFull(float dist, float dx)
+        {
+            var ways = new List<(string way, float w)>();
+            if (dist < ChargedUnderMax)
+            {
+                ways.Add(("over the charge", FullOverWeight));
+            }
+            if (!RetreatedRecently && !WallWithin(dx > 0f ? -1 : 1, 80f))
+            {
+                ways.Add(("clear of the charge", FullClearWeight));
+            }
+            if (dist > 60f && dist < KickFullMax && Player.i.IsOnGround)
+            {
+                ways.Add(("kick", FullKickWeight));
+            }
+            if (CanFoo && dist > 30f && dist < PalmFrom)
+            {
+                ways.Add(("palm", OutPalmWeight));
+            }
+            return ways.Count == 0 || YiRandom.Value < FullAttackShare ? "attack" : PickWeighted(ways);
+        }
+
         /// <summary>
         /// At the end of a roll through: something else than the attack, about half the time. False: the attack.
         /// </summary>
@@ -78,7 +112,7 @@ namespace NineSolsMemoryPractice
             {
                 return false;
             }
-            string way = forced ? testPick.Substring(8) : PickRollOut(dist, dx);
+            string way = forced ? testPick.Substring(8) : FullChargeAhead ? PickRollOutAtFull(dist, dx) : PickRollOut(dist, dx);
             if (way == "attack")
             {
                 return false;
@@ -101,6 +135,15 @@ namespace NineSolsMemoryPractice
                     break;
                 case "jump over":
                     StartAir(new AirPlan { Name = "JumpOver", Steer = Steer.Over, AirJumpAt = 0.35f, FaceBack = true, After = 0.15f });
+                    break;
+                case "over the charge":
+                    StartAir(OverChargePlan());
+                    break;
+                case "clear of the charge":
+                    JumpClear(YiRandom.Value < 0.5f ? "alone" : "roll away");
+                    break;
+                case "kick":
+                    StartAir(KickPlan(Mathf.Abs(dx)));
                     break;
                 case "jump back":
                     lastRetreatAt = Time.time;
@@ -181,6 +224,15 @@ namespace NineSolsMemoryPractice
             {
                 yield return new Case { Id = "A-53-" + id, Gap = 50f, YiChi = chi, NoPursue = true, Endure = true, Pick = "rollout:" + way, Input = RollsThrough, Watch = 0.9f, Check = r => Need((r.Has(way + " out of the roll"), "not done"), (!r.Has("attack from behind") && !r.Has("attack ahead"), "attacked all the same")) };
             }
+            // Behind a player with the charge full: let go up to 0.45 s after the roll; and swung at all the same, parried
+            yield return new Case { Id = "A-65", Gap = 60f, NoPursue = true, Pick = "draws", Input = DrawsRollOutAtFull, Watch = 0.5f, Check = r => Need((r.Has("MARK attack share"), "not drawn"), (!r.Has("MARK attack share off"), "the attack too often or too seldom"), (!r.Has("MARK never"), "a way never taken")) };
+            foreach (var (id, way, gap) in new[] { ("over", "over the charge", 50f), ("clear", "clear of the charge", 50f), ("kick", "kick", 30f) })
+            {
+                yield return new Case { Id = "A-65-" + id, Gap = gap, NoPursue = true, Pick = "rollout:" + way, Setup = ChargeHeldOn, Input = (b, p, r) => RollsBehindCharge(b, p, YiRandom.Range(0.05f, 0.45f)), Watch = 2f, Check = r => Need((r.Has(way + " out of the roll"), "not done"), (r.Has("MARK let go"), "no slash"), (r.YiClean, "Yi hurt")) };
+            }
+            // His own choice: never the wait, the parry or the plain jumps of a roll out with no charge
+            yield return new Case { Id = "A-65-free", Gap = 50f, NoPursue = true, Setup = ChargeHeldOn, Input = (b, p, r) => RollsBehindCharge(b, p, YiRandom.Range(0.05f, 0.45f)), Watch = 2f, Check = r => Need((r.Has("the charge out of the roll") || r.Has("kick out of the roll") || r.Has("attack from behind"), "none of the answers"), (!r.Has("space out of") && !r.Has("parry out of the roll") && !r.Has("jump back out") && !r.Has("jump over out"), "as with no charge"), (r.Has("attack from behind") || r.YiClean, "Yi hurt")) };
+            yield return new Case { Id = "A-65-attack", Gap = 50f, NoPursue = true, AutoParry = true, Pick = "rollout:attack", Setup = ChargeHeldOn, Input = (b, p, r) => RollsBehindCharge(b, p, 0.55f), Watch = 2f, Check = r => Need((r.Has("attack from behind"), "no attack"), (r.Has("PARRIED"), "the swing not parried"), (!r.YiClean, "the slash did not land")) };
             yield return new Case { Id = "A-54", Gap = 60f, NoPursue = true, Pick = "letgo", Input = PushedOut, Watch = 1f, Check = r => Need((r.Has("MARK pushed"), "no swing"), (r.Has("lets the player go"), "not let go"), (!r.Between("-> Attack", "MARK pushed", "run in"), "ran in")) };
             // The charge full with the player just out of a swing's reach; coming up during the run in
             yield return new Case { Id = "A-55", Gap = 88f, NoPursue = true, Setup = ChargeHeld, Input = SwingsAtCharge, Watch = 2.2f, Check = r => Need((r.Has("for the full charge, a swing"), "did not stop"), (!r.Between("stops at", "MARK slash", "run in"), "ran in"), (r.YiClean, "Yi hurt")) };
@@ -214,6 +266,48 @@ namespace NineSolsMemoryPractice
         {
             boss.RollThrough(player.transform.position.x - boss.transform.position.x);
             yield return new WaitForSeconds(0.6f);
+        }
+
+        /// <summary>What he picks next to a full charge, many times over: close with no chi, and in the kick's range with it.</summary>
+        private static IEnumerator DrawsRollOutAtFull(HubYi boss, Player player, CaseRun run)
+        {
+            foreach (var (chi, dist) in new[] { (0, 50f), (2, 80f) })
+            {
+                boss.chi = chi;
+                boss.lastRetreatAt = -99f;
+                var counts = new Dictionary<string, int>();
+                const int draws = 1000;
+                for (int i = 0; i < draws; i++)
+                {
+                    string way = boss.PickRollOutAtFull(dist, player.transform.position.x - boss.transform.position.x);
+                    counts[way] = counts.TryGetValue(way, out int n) ? n + 1 : 1;
+                }
+                float share = (counts.TryGetValue("attack", out int a) ? a : 0) / (float)draws;
+                Rec($"MARK attack share {(share > 0.32f || share < 0.18f ? "off" : "fits")} at {dist:F0} with chi {chi}: " + string.Join(", ", counts.Select(x => $"{x.Key} {x.Value / (float)draws:P0}")));
+                foreach (string way in new[] { "over the charge", "clear of the charge" }.Concat(chi > 0 ? new[] { "kick", "palm" } : new string[0]).Where(w => !counts.ContainsKey(w)))
+                {
+                    Rec($"MARK never {way}");
+                }
+            }
+            yield return null;
+        }
+
+        /// <summary>Yi rolls to the back of a player holding the full charge, let go this long after the roll.</summary>
+        private static IEnumerator RollsBehindCharge(HubYi boss, Player player, float after)
+        {
+            boss.RollThrough(player.transform.position.x - boss.transform.position.x);
+            for (float t0 = Time.time; boss.mode == Mode.Move && Time.time - t0 < 0.6f; )
+            {
+                yield return null;
+            }
+            // Turned to him before it is let go, wherever he is by then
+            const float turn = 0.08f;
+            yield return new WaitForSeconds(Mathf.Max(0f, after - turn));
+            FakePlayer.Stick(Mathf.Sign(boss.transform.position.x - player.transform.position.x));
+            yield return new WaitForSeconds(turn);
+            Rec($"MARK let go at {Mathf.Abs(boss.transform.position.x - player.transform.position.x):F0}");
+            FakePlayer.Set(B.Attack, false);
+            FakePlayer.Stick(0f);
         }
 
         /// <summary>Yi's combo, its first swing noted as blocked and the player pushed out of the next one's reach.</summary>

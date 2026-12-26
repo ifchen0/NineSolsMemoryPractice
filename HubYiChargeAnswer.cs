@@ -148,6 +148,12 @@ namespace NineSolsMemoryPractice
             }
             string way = forceBreak != null && forceBreak.StartsWith("jump:") ? forceBreak.Substring(5) : new[] { "alone", "roll away", "roll back in" }[YiRandom.Range(0, 3)];
             Think($"jump back clear of the full charge at {dist:F0}: {way}");
+            JumpClear(way);
+            return true;
+        }
+
+        private void JumpClear(string way)
+        {
             lastRetreatAt = Time.time;
             // Not named as the plain jump back: that one may end in a palm
             var p = new AirPlan { Name = "JumpClear", Steer = Steer.Away, AirJumpAt = 0.3f, FaceBack = true, After = 0.15f };
@@ -158,7 +164,6 @@ namespace NineSolsMemoryPractice
                 p.DashAway = way == "roll away";
             }
             StartAir(p);
-            return true;
         }
 
         /// <summary>Out of a charge's reach, past the distance given: run, or jumped back where the run is caught.</summary>
