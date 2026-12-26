@@ -444,8 +444,10 @@ namespace NineSolsMemoryPractice
                         arrowsOut = c.Weapon != Bow.None;
                         boss.ExpirePlayerFoo();
                         // A button the last case left down went on into the next (D-29's charge into L-01 to L-03)
-                        bool charged = FakePlayer.IsDown(B.Attack);
+                        // (and by PlayerMoveMeter's moves: ChargeLong's 3 s from L-04 into L-02)
+                        bool charged = FakePlayer.IsDown(B.Attack) || MoveAnalyzer.InputSim.Held.Count > 0;
                         FakePlayer.ReleaseAll();
+                        PlayerMoveMeter.StopMoves();
                         if (charged)
                         {
                             // The slash of the charge let go starts some frames later; over before he is put back

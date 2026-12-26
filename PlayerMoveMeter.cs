@@ -47,6 +47,16 @@ namespace NineSolsMemoryPractice
             internal float PlayerDx;
         }
 
+        private static int stops;
+
+        /// <summary>Lets go of everything, and ends the moves still being played: their later presses and releases would land in the next case.</summary>
+        internal static void StopMoves()
+        {
+            stops++;
+            MoveAnalyzer.InputSim.Held.Clear();
+            MoveAnalyzer.InputSim.Taps.Clear();
+        }
+
         /// <summary>Plays one move's presses on the player, facing right, without measuring (for the boss tests).</summary>
         internal static IEnumerator Perform(string label)
         {
@@ -65,6 +75,7 @@ namespace NineSolsMemoryPractice
             MoveAnalyzer.InputSim.Taps.Clear();
             var pending = move.Steps.OrderBy(s => s.At).ToList();
             float t0 = Time.time;
+            int from = stops;
             while (Time.time - t0 < move.Duration)
             {
                 float t = Time.time - t0;
@@ -91,6 +102,10 @@ namespace NineSolsMemoryPractice
                     }
                 }
                 yield return null;
+                if (stops != from)
+                {
+                    yield break;
+                }
             }
             MoveAnalyzer.InputSim.Held.Clear();
         }
