@@ -2339,7 +2339,7 @@ namespace NineSolsMemoryPractice
         internal class Spawner : MonoBehaviour
         {
             [System.Runtime.InteropServices.DllImport("user32.dll")]
-            private static extern short GetAsyncKeyState(int vKey);
+            internal static extern short GetAsyncKeyState(int vKey);
 
             private bool wasDown;
 
@@ -2381,7 +2381,7 @@ namespace NineSolsMemoryPractice
             }
 
             /// <summary>Windows virtual key code of a Unity key code (function keys, letters, digits).</summary>
-            private static int VirtualKey(KeyCode k)
+            internal static int VirtualKey(KeyCode k)
             {
                 if (k >= KeyCode.F1 && k <= KeyCode.F15)
                 {

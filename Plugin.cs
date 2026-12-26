@@ -49,8 +49,11 @@ namespace NineSolsMemoryPractice
                 "Log (and screenshot to BepInEx/mapshots/yiwatch) each time a sprite on the Yi boss leaves his body's frame or place, to find drawing glitches").Value;
             HubYi.SpawnKey = Config.Bind("Debug", "HubYiKey", UnityEngine.KeyCode.None,
                 "Key that spawns the Yi boss where you stand in the Battle Memories hub, e.g. F9 (F8 is the game's bug report); None turns it off").Value;
+            HubYi.DuelKey = Config.Bind("Debug", "YiDuelKey", UnityEngine.KeyCode.None,
+                "Key that hands the player to a bot in the Yi boss's arena, and takes it back, e.g. F10; None turns it off").Value;
             if (HubYi.Enabled)
             {
+                gameObject.AddComponent<HubYi.DuelDriver>();
                 if (HubYi.SpawnKey != UnityEngine.KeyCode.None)
                 {
                     gameObject.AddComponent<HubYi.Spawner>();

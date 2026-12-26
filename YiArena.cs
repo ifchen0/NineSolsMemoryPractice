@@ -492,6 +492,12 @@ namespace NineSolsMemoryPractice
         internal static IEnumerator Test()
         {
             var player = Player.i;
+            if (HubYi.TestOnly.Split(',').Any(x => x.Trim() == "arenaduel"))
+            {
+                yield return HubYi.DuelDriver.Test();
+                TestResult = "duel";
+                yield break;
+            }
             if (HubYi.TestOnly.Split(',').Any(x => x.Trim() == "arenadeath"))
             {
                 // The player dies once: the room comes back with its intro, escort included

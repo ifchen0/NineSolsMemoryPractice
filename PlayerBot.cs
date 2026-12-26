@@ -609,15 +609,23 @@ namespace NineSolsMemoryPractice
         /// <summary>What the duel bot sees Yi do: only what shows on the screen, never his plans.</summary>
         private enum Cue { None, Swing1, Swing2, Swing3, DashSlash, Glow, FullGlow, Charged, Palm, Talisman, AirHit, Guard, Drink, Hurt, Down }
 
-        // A person's reaction, from the move's start to the press
-        private const float DuelReactMin = 0.18f, DuelReactMax = 0.3f;
-        // How long before the hit a foreseen parry is pressed: past AccurateWindow it is only a block
-        private const float DuelLeadMin = 0f, DuelLeadMax = 0.2f;
+        // At full strength from the first second, unlike Yi, who eases off at high health: the bot is the weaker
+        // side, as it has only what the player's buttons can do. It sees as fast as Yi does, no faster.
+        private const float DuelReactMin = ReactMin, DuelReactMax = ReactMax;
+        // How long before the hit a foreseen parry is pressed: inside AccurateWindow
+        private const float DuelLeadMin = 0.02f, DuelLeadMax = 0.11f;
         // A bout with no winner by then is a draw
         private const float DuelMax = 180f;
 
         private static bool duelOn;
         private static bool duelLost;
+        /// <summary>The bot is to let go of the player (DuelDriver).</summary>
+        private static bool duelStop;
+
+        private static bool DuelOver(HubYi boss, Player player)
+        {
+            return boss == null || Current != boss || boss.mode == Mode.Dead || duelLost || duelStop || player == null || player.health.currentValue <= 0f;
+        }
 
         /// <summary>The hit that would kill the player ends the bout instead, so no death or respawn is played.</summary>
         [HarmonyLib.HarmonyPatch(typeof(PlayerHealth), nameof(PlayerHealth.ReceiveDamage))]
@@ -729,7 +737,7 @@ namespace NineSolsMemoryPractice
                     duelOn = true;
                     var st = new DuelStats();
                     Plugin.Log.LogInfo($"[Duel] ===== bout {i}/{bouts} player hp={player.health.currentValue:F0} potions={player.potion.DrinkTimesLeft} yi hp={boss.hp:F0}");
-                    yield return Duel(boss, player, st);
+                    yield return Duel(boss, player, st, DuelMax);
                     // Gone without dying: the scene was loaded anew (the player died after all), no result
                     string end = duelLost ? "YI WINS" : boss == null || Current != boss ? "GONE" : boss.mode == Mode.Dead ? "BOT WINS" : "DRAW";
                     duelOn = false;
@@ -781,10 +789,10 @@ namespace NineSolsMemoryPractice
         /// broken or kept away from. A swing hits 0.10 s in, too fast to react to: the next one of the combo is
         /// foreseen by its rhythm, the first only guessed at.
         /// </summary>
-        private static IEnumerator Duel(HubYi boss, Player player, DuelStats stats)
+        private static IEnumerator Duel(HubYi boss, Player player, DuelStats stats, float max)
         {
             var st = new BotState();
-            float t0 = Time.time, lastHp = player.health.currentValue, lastYi = boss.hp;
+            float t0 = Time.time, lastHp = player.health.currentValue, lastYi = boss.hp, lastH = 0f;
             Cue now = Cue.None, known = Cue.None;
             // What was seen and is not yet reacted to, oldest first
             var pending = new Queue<(Cue cue, float from, float due)>();
@@ -798,7 +806,7 @@ namespace NineSolsMemoryPractice
                 planAt = at;
             }
 
-            while (boss != null && Current == boss && boss.mode != Mode.Dead && !duelLost && Time.time - t0 < DuelMax)
+            while (!DuelOver(boss, player) && Time.time - t0 < max)
             {
                 float hp = player.health.currentValue;
                 stats.Taken += Mathf.Max(0f, lastHp - hp);
@@ -807,6 +815,11 @@ namespace NineSolsMemoryPractice
                 lastYi = boss.hp;
                 stats.Time = Time.time - t0;
                 BotRead(boss, player, st);
+                // Off the ground and not about to land: a charged slash (0.25 s to its hit) goes under him
+                float h = boss.transform.position.y - boss.groundY;
+                float fall = Time.deltaTime > 0f ? (lastH - h) / Time.deltaTime : 0f;
+                bool inAir = h > 20f && h - fall * 0.25f > 20f;
+                lastH = h;
 
                 var cue = boss.CueNow();
                 if (cue != now)
@@ -825,15 +838,15 @@ namespace NineSolsMemoryPractice
                     switch (seenCue)
                     {
                         case Cue.Swing1:
-                            if (near && r < 0.85f)
+                            if (near)
                             {
-                                Plan(r < 0.7f ? "parry" : "roll+", from + SwingFree + SwingOn - lead);
+                                Plan(r < 0.8f ? "parry" : "roll+", from + SwingFree + SwingOn - lead);
                             }
                             break;
                         case Cue.Swing2:
-                            if (near && r < 0.85f)
+                            if (near)
                             {
-                                Plan(r < 0.65f ? "parry" : "roll+", from + SwingFree + ThirdOn - lead);
+                                Plan(r < 0.75f ? "parry" : "roll+", from + SwingFree + ThirdOn - lead);
                             }
                             break;
                         case Cue.Swing3:
@@ -903,15 +916,15 @@ namespace NineSolsMemoryPractice
                     act = Time.time - planAt < 0.2f ? plan : null;
                     plan = null;
                 }
-                else if (plan == null && free && Time.time >= nextGuess && st.Dist < 80f && known == Cue.None)
+                else if (plan == null && player.CurrentStateType == PlayerStateType.Normal && Time.time >= nextGuess && st.Dist < 80f && known == Cue.None)
                 {
                     // Yi close and about to start: now and then his first swing is guessed at
                     nextGuess = Time.time + 0.4f;
-                    act = YiRandom.Value < 0.25f ? "parry" : null;
+                    act = YiRandom.Value < 0.4f ? "parry" : null;
                 }
                 if (act == null && plan == null && free && Time.time >= nextAct)
                 {
-                    act = DuelPick(player, st, known, Time.time < holdFireUntil || boss.shieldUp, boss.TalismanOnMe);
+                    act = DuelPick(player, st, known, Time.time < holdFireUntil || boss.shieldUp, inAir);
                     if (act == "in" || act == "out" || act == "stay")
                     {
                         moveDir = act == "in" ? st.Toward : act == "out" ? -st.Toward : 0;
@@ -922,12 +935,33 @@ namespace NineSolsMemoryPractice
                 }
                 if (act != null)
                 {
-                    foreach (var step in act.Split(' '))
+                    var steps = act.Split(' ');
+                    for (int i = 0; i < steps.Length; i++)
                     {
+                        string step = steps[i];
+                        int at = step.IndexOf('@');
+                        if (at >= 0)
+                        {
+                            // "@0.27": the wait before the step
+                            yield return BotWait(float.Parse(step.Substring(at + 1), System.Globalization.CultureInfo.InvariantCulture));
+                            step = step.Substring(0, at);
+                        }
+                        if (DuelOver(boss, player))
+                        {
+                            yield break;
+                        }
                         BotRead(boss, player, st);
+                        if (i > 0 && st.Dist < 130f && pending.Count > 0 && Time.time >= pending.Peek().due
+                            && (pending.Peek().cue >= Cue.Swing1 && pending.Peek().cue <= Cue.DashSlash || pending.Peek().cue == Cue.Palm))
+                        {
+                            // His attack seen in the middle of a chain: answered instead of the rest of it
+                            break;
+                        }
                         // A parry faces the hit; the rest is as the other styles press it
                         var run = step == "parry" ? BotTap(B.Parry, st.Toward, 0.05f)
                             : step == "drink" ? (st.Ground && !st.Holding && player.potion.CanDrink ? BotTap(B.Heal, 0, 0.05f) : null)
+                            : step == "palm" ? (st.Chi >= 1f && !st.Holding ? DuelPalm(boss, player, st.Toward) : null)
+                            : step == "swing" && st.Dist > DuelSwingReach ? null
                             : BotAction(boss, player, st, step);
                         if (run == null)
                         {
@@ -940,14 +974,14 @@ namespace NineSolsMemoryPractice
                         if (step.StartsWith("roll"))
                         {
                             // Into the next step as the roll ends
-                            yield return BotWait(act.Contains(" ") ? 0.2f : 0f);
+                            yield return BotWait(i + 1 < steps.Length && !steps[i + 1].Contains("@") ? 0.2f : 0f);
                         }
-                        if (boss == null || Current != boss || duelLost)
+                        if (DuelOver(boss, player))
                         {
                             yield break;
                         }
                     }
-                    nextAct = Time.time + YiRandom.Range(0.12f, 0.35f);
+                    nextAct = Time.time + YiRandom.Range(0.05f, 0.15f);
                     continue;
                 }
                 FakePlayer.Stick(Time.time < moveUntil ? moveDir : 0f);
@@ -955,15 +989,44 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        // The player's swing reaches 72 ahead
+        private const float DuelSwingReach = 75f;
+
+        /// <summary>
+        /// The talisman palm with the button kept down until its blast, as the game wants it: let go before the palm
+        /// ends, the talisman drops off and the chi is lost (PlayerFooAttackState). Nothing Yi does stops it on the
+        /// way: with 無懼玉 the hits only hurt, and to give the blast up for a parry loses the trade.
+        /// </summary>
+        private static IEnumerator DuelPalm(HubYi boss, Player player, int toward)
+        {
+            FakePlayer.Stick(toward);
+            FakePlayer.Set(B.Foo, true);
+            float t0 = Time.time;
+            bool begun = false;
+            while (!DuelOver(boss, player) && Time.time - t0 < 3f)
+            {
+                var ps = player.CurrentStateType;
+                bool on = ps == PlayerStateType.FooAttack || ps == PlayerStateType.FooExplode;
+                begun |= on;
+                if (begun ? !on : Time.time - t0 > 0.25f)
+                {
+                    break;
+                }
+                if (begun)
+                {
+                    FakePlayer.Stick(0f);
+                }
+                yield return null;
+            }
+            FakePlayer.Set(B.Foo, false);
+            yield return null;
+        }
+
         /// <summary>The bot's own move when nothing is to be answered; "in", "out" and "stay" only walk.</summary>
-        private static string DuelPick(Player player, BotState st, Cue known, bool noSwing, bool stuck)
+        private static string DuelPick(Player player, BotState st, Cue known, bool noSwing, bool inAir)
         {
             bool open = known == Cue.Hurt || known == Cue.Drink;
             bool attacks = known >= Cue.Swing1 && known <= Cue.DashSlash;
-            if (stuck && st.Chi >= 1f)
-            {
-                return "detonate";
-            }
             if (player.health.currentValue < player.health.maxHealth.Value * 0.45f && player.potion.CanDrink && !attacks)
             {
                 // Yi seldom leaves room: made with a roll first
@@ -973,7 +1036,8 @@ namespace NineSolsMemoryPractice
             {
                 if (st.Full && st.Dist < 165f && !noSwing)
                 {
-                    return "release";
+                    // Goes under a Yi who jumps: kept until he comes down
+                    return inAir ? "stay" : "release";
                 }
                 return st.Full ? "in" : st.Dist < 130f ? "out" : "stay";
             }
@@ -987,18 +1051,24 @@ namespace NineSolsMemoryPractice
             }
             var opts = new List<(string act, float w)>();
             bool chi = st.Chi >= 1f;
+            // The blast takes all the chi, up to three, and hits as hard: saved up for, then sought
+            float palm = !chi ? 0f : st.Chi >= 3f ? 3f : st.Chi >= 2f ? 2f : 1f;
             if (st.Dist < 70f)
             {
-                opts.Add(("swing", noSwing ? 0f : open ? 6f : 3f));
-                opts.Add(("palm", chi ? (open || noSwing ? 4f : 1.5f) : 0f));
+                opts.Add(("swing", noSwing ? 0f : open ? 2f : 3f));
+                // To the third swing: the player's sword wave comes only with it, where Yi may pick his
+                opts.Add(("swing swing@0.32 swing@0.32", noSwing ? 0f : open ? 5f : 1f));
+                opts.Add(("palm", palm * (open || noSwing ? 4f : 1.5f)));
                 opts.Add(("roll+", open ? 0f : 0.8f));
                 opts.Add(("out", open ? 0f : 1f));
                 opts.Add(("stay", open ? 0f : 0.7f));
             }
             else if (st.Dist < 200f)
             {
-                opts.Add(("roll+ swing", noSwing ? 0f : open ? 5f : 1.5f));
-                opts.Add(("roll+ palm", chi ? (open ? 3f : 1.2f) : 0f));
+                opts.Add(("roll+ swing", noSwing || st.Dist > DuelSwingReach + 85f ? 0f : open ? 5f : 1.5f));
+                // Yi's fast approach, with the player's own rolls and hop
+                opts.Add(("roll+ hop+@0.27 land roll+ palm@0.2", st.Dist > 120f ? palm * 1.5f : 0f));
+                opts.Add(("roll+ palm", palm * (open ? 3f : 1.2f)));
                 opts.Add(("jump+ kick", noSwing ? 0f : 0.7f));
                 opts.Add(("hold", open ? 0f : 1.2f));
                 opts.Add(("in", 2f));
@@ -1006,8 +1076,10 @@ namespace NineSolsMemoryPractice
             }
             else
             {
-                opts.Add(("hold", 3f));
-                opts.Add(("in", 3f));
+                opts.Add(("hold", 2f));
+                opts.Add(("hold roll+ hop+@0.27 land roll+ waitfull release", noSwing ? 0f : 3f));
+                opts.Add(("roll+ hop+@0.27 land roll+ palm@0.2", palm * 2f));
+                opts.Add(("in", 1f));
                 opts.Add(("arrow", 0.7f));
             }
             float r = YiRandom.Value * opts.Sum(o => o.w);
