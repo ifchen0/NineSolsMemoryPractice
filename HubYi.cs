@@ -2043,6 +2043,10 @@ namespace NineSolsMemoryPractice
                     StepSpace(dx);
                     break;
                 case Mode.Parry:
+                    if (StepWakeParry(player, dx))
+                    {
+                        break;
+                    }
                     if (puppet.StateDone("Parry_1") || modeTime > 0.6f)
                     {
                         if (!ResumeKeptCharge())

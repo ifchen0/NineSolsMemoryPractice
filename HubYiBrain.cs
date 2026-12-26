@@ -440,7 +440,7 @@ namespace NineSolsMemoryPractice
                     else if (!Retreats(0.5f) && s != Read.GroundPalm && s != Read.AirPalm)
                     {
                         Think("parry out of the hurt");
-                        StartParry(dx);
+                        WakeParry(dx, false);
                     }
                     else
                     {
