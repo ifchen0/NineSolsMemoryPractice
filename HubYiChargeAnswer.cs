@@ -28,6 +28,13 @@ namespace NineSolsMemoryPractice
         private const float WaveWalkTo = 185f;
 
         /// <summary>
+        /// From the wave's start to its blade's hit from <see cref="WaveWalkTo"/>. That is inside the slash's reach, and the
+        /// recovery long: a player whose charge is full by then slashed him for 128 or 232 against the blade's 40
+        /// (9 of 24 waves in 84 bot fights, 2026-12-26).
+        /// </summary>
+        private const float WaveHits = 0.45f;
+
+        /// <summary>
         /// The charged attack answers a charge from past the break band. This is not out of the slash's reach (182 with
         /// the big sword, 162 without), so his has to be out first.
         /// </summary>
@@ -448,11 +455,24 @@ namespace NineSolsMemoryPractice
             return ClearsCharge(dist, dx, ChargeSafe);
         }
 
+        /// <summary>The player's charge is full before the wave, walked in for or not, can hit.</summary>
+        private bool WaveTooLate(float dist)
+        {
+            var p = Player.i;
+            float walk = Mathf.Max(0f, dist > WaveChargeMax ? dist - WaveWalkTo : 0f) / RunSpeed;
+            return testPick != "latewave" && p != null && ChargeFullIn(p) < walk + WaveHits;
+        }
+
         /// <summary>Far from a held charge, with two chi: the sword wave, walking in first when the blade would fall short.</summary>
         private bool WaveAtCharge(float dist, float dx)
         {
             if (chi < SwordWaveChi || Airborne || (!forceJades && YiRandom.Value >= WaveAtChargeRate))
             {
+                return false;
+            }
+            if (WaveTooLate(dist))
+            {
+                Think($"no wave at the charge from {dist:F0}: full in {ChargeFullIn(Player.i):F2}s");
                 return false;
             }
             Face(dx);

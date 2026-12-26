@@ -57,6 +57,11 @@ namespace NineSolsMemoryPractice
             yield return new Case { Id = "A-59", Gap = 160f, PlayerChi = true, NoPursue = true, Ease = true, Pick = "chargerace", Input = RacesCharge(0.2f), Watch = 2.4f, Check = r => Need((r.Has("MARK slash"), "no slash"), (r.Has(": out of it"), "charged on"), (r.YiClean, "Yi hurt")) };
             yield return new Case { Id = "A-59-first", Gap = 160f, PlayerChi = true, NoPursue = true, Ease = true, Pick = "chargerace", Input = RacesCharge(-0.4f), Watch = 2.4f, Check = r => Need((r.Has(": goes first"), "did not go first"), (r.PlayerHit, "player not hit"), (r.YiClean || r.Before("LANDED", "HURT"), "hit first")) };
             yield return new Case { Id = "A-59-none", Gap = 160f, PlayerChi = true, NoPursue = true, Ease = true, Pick = "nobreak", Input = RacesCharge(0.2f), Watch = 2.4f, Check = r => Need((r.Has("MARK slash"), "no slash"), (!r.YiClean, "the slash did not land")) };
+            // The sword wave at a held charge: not at a full one; thrown all the same (the control); and one that
+            // is in time (watched until the pressed keys of 3.8 s are over: they let go of the next one's charge)
+            yield return new Case { Id = "A-63", Gap = 250f, YiChi = 2, Free = true, Jades = true, NoPursue = true, Setup = ChargeHeld, Input = SlashMark, Watch = 2.2f, Check = r => Need((r.Has("no wave at the charge"), "the wave not thought of"), (!r.Has("sword wave at the charge"), "a wave at the full charge"), (r.YiClean, "Yi hurt")) };
+            yield return new Case { Id = "A-63-late", Gap = 250f, YiChi = 2, Free = true, Jades = true, NoPursue = true, Pick = "latewave", Setup = ChargeHeld, Input = SlashMark, Watch = 2.2f, Check = r => Need((r.Has("sword wave at the charge"), "no wave")) };
+            yield return new Case { Id = "A-63-early", Gap = 215f, YiChi = 2, Jades = true, NoPursue = true, Input = WavesAtGlow, Watch = 3.5f, Check = r => Need((r.Has("sword wave at the charge"), "no wave"), (r.PlayerHit, "player not hit"), (r.YiClean, "Yi hurt")) };
             // A jump in with the chi for the palm, and the air palm out of it
             yield return new Case { Id = "A-40", Gap = 150f, PlayerChi = true, Pick = "jumppalm", Move = "FwdFooAir", Check = r => Need((r.Has("the jump in"), "jump in not read"), (!r.Has("parry the jump in"), "parried a jump that may palm"), (!r.Stuck, "talisman stuck")) };
             // A charge held within a run of the slash's reach: got away from, then the drink
@@ -358,6 +363,21 @@ namespace NineSolsMemoryPractice
                 run.Events.Add("SETUP the charge never got full");
             }
             boss.transform.position = new Vector3(player.transform.position.x + run.Gap, boss.groundY, boss.transform.position.z);
+        }
+
+        /// <summary>The player's charge just showing, Yi put in place and asked for the wave.</summary>
+        private static IEnumerator WavesAtGlow(HubYi boss, Player player, CaseRun run)
+        {
+            boss.StartCoroutine(PlayerMoveMeter.Perform("ChargeLong"));
+            float t0 = Time.time;
+            while (!ChargeShows(player) && Time.time - t0 < 1.5f)
+            {
+                yield return null;
+            }
+            boss.transform.position = new Vector3(player.transform.position.x + run.Gap, boss.groundY, boss.transform.position.z);
+            float dx = player.transform.position.x - boss.transform.position.x;
+            Rec($"MARK glow, full in {ChargeFullIn(player):F2}");
+            boss.WaveAtCharge(Mathf.Abs(dx), dx);
         }
 
         private static IEnumerator Spaces(HubYi boss, Player player, CaseRun run)

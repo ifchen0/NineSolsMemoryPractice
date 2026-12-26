@@ -23,7 +23,7 @@ namespace NineSolsMemoryPractice
             yield return new Case { Id = "A-08", Gap = 150f, Move = "DashAttack", Force = Guard.RollThrough, Check = r => Need((r.Has("read DashIn"), "no dash in read"), (r.Took("roll through the", Guard.RollThrough), "no roll through"), (r.YiClean, "Yi hurt")) };
             yield return new Case { Id = "A-09", Gap = 150f, Move = "DashAttack", Force = Guard.Parry, Check = r => Need((r.Has("read DashIn"), "no dash in read"), (r.Took("parry the", Guard.Parry), "no parry"), (r.YiClean, "Yi hurt")) };
             // The charge already glowing when Yi starts deciding (from 250 he would walk into the band first)
-            yield return new Case { Id = "A-15", Gap = 250f, YiChi = 2, Free = true, Jades = true, NoPursue = true, Setup = ChargeFirst, Watch = 2.5f, Check = r => Need((r.Has("sword wave at the charge"), "no sword wave")) };
+            yield return new Case { Id = "A-15", Gap = 215f, YiChi = 2, Free = true, Jades = true, NoPursue = true, Setup = ChargeFirst, Watch = 2.5f, Check = r => Need((r.Has("sword wave at the charge"), "no sword wave")) };
             // A parry tapped: the release waits for its end (a parry held turns into the counter stance after 0.3 s,
             // ParryCounter, which a release goes through: no wait for that)
             yield return new Case { Id = "A-24", Gap = 150f, Setup = ParryThenFullHold, Input = ParryOver, Watch = 2f, Check = r => Need((r.Has("lets the held charge go"), "never let go"), (!r.Has("MARK let go in the parry"), "let go into the parry")) };

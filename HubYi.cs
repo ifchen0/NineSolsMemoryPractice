@@ -1928,7 +1928,7 @@ namespace NineSolsMemoryPractice
                             {
                                 Combo(YiRandom.Value);
                             }
-                            else if (approachThen == Then.Wave)
+                            else if (approachThen == Then.Wave && !WaveTooLate(Mathf.Abs(dx)))
                             {
                                 WaveInPlace();
                             }
